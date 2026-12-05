@@ -17,19 +17,7 @@ const DEFAULT_CATEGORIES = [
   "اسم", "فامیل", "شهر", "کشور", "غذا", "میوه", "حیوان", "اشیا",
 ];
 
-function normalizePersian(input = "") {
-  return String(input)
-    .trim()
-    .replace(/ي/g, "ی")
-    .replace(/ك/g, "ک")
-    .replace(/ة/g, "ه")
-    .replace(/أ|إ|آ/g, "ا")
-    .replace(/ؤ/g, "و")
-    .replace(/ئ/g, "ی")
-    .replace(/[\u064B-\u065F\u0670\u200C]/g, " ")
-    .replace(/\s+/g, " ")
-    .toLowerCase();
-}
+const ALLOWED_MANUAL_SCORES = new Set([0, 5, 10, 20]);
 
 function generateRoomCode() {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -40,8 +28,15 @@ function generateRoomCode() {
   return code;
 }
 
-// In-memory active rooms state for low-latency real-time gameplay
-// Persisted to PostgreSQL (game_rooms, game_players, game_rounds, game_answers)
+function pickRandomFourLetters(usedLetters) {
+  let pool = PERSIAN_LETTERS.filter((l) => !usedLetters.has(l));
+  if (pool.length < 4) {
+    pool = [...PERSIAN_LETTERS];
+  }
+  const shuffled = [...pool].sort(() => Math.random() - 0.5);
+  return shuffled.slice(0, 4);
+}
+
 const rooms = new Map();
 
 const server = http.createServer((req, res) => {
@@ -73,7 +68,12 @@ function serializeRoom(room) {
     categories: room.categories,
     currentRound: room.currentRound,
     currentLetter: room.currentLetter,
+    letterPickerId: room.letterPickerId,
+    letterPickerName: room.letterPickerName,
+    letterChoices: room.letterChoices,
+    letterPickEndsAt: room.letterPickEndsAt,
     roundEndsAt: room.roundEndsAt,
+    stoppedByName: room.stoppedByName,
     players: room.players.map((p) => ({
       id: p.id,
       displayName: p.displayName,
@@ -83,6 +83,8 @@ function serializeRoom(room) {
       submittedCurrentRound: room.submittedPlayerIds.has(p.id),
     })),
     lastRoundResult: room.lastRoundResult,
+    roundHistory: room.roundHistory || [],
+    finalStandings: room.finalStandings || null,
   };
 }
 
@@ -90,132 +92,70 @@ function broadcastRoom(room) {
   io.to(room.code).emit("room:state", serializeRoom(room));
 }
 
-async function finishRound(room) {
-  if (room.status !== "PLAYING") return;
+function clearRoomTimers(room) {
   if (room.timer) {
     clearTimeout(room.timer);
     room.timer = null;
   }
-
-  room.status = "SCORING";
-  const letterNorm = normalizePersian(room.currentLetter);
-
-  // Count normalized answers per category across all players to detect duplicates
-  const categoryCounts = {};
-  for (const cat of room.categories) {
-    categoryCounts[cat] = new Map();
+  if (room.pickTimer) {
+    clearTimeout(room.pickTimer);
+    room.pickTimer = null;
   }
-
-  for (const player of room.players) {
-    const answers = room.currentAnswers.get(player.id) || {};
-    for (const cat of room.categories) {
-      const raw = (answers[cat] || "").trim();
-      const norm = normalizePersian(raw);
-      const startsWithLetter = norm.length >= 2 && norm.startsWith(letterNorm);
-      if (startsWithLetter) {
-        const count = categoryCounts[cat].get(norm) || 0;
-        categoryCounts[cat].set(norm, count + 1);
-      }
-    }
-  }
-
-  const playerResults = [];
-  const dbAnswerRows = [];
-
-  for (const player of room.players) {
-    const answers = room.currentAnswers.get(player.id) || {};
-    let roundScore = 0;
-    const details = {};
-
-    for (const cat of room.categories) {
-      const raw = (answers[cat] || "").trim();
-      const norm = normalizePersian(raw);
-      const isValid = norm.length >= 2 && norm.startsWith(letterNorm);
-      const count = isValid ? categoryCounts[cat].get(norm) || 0 : 0;
-      const isUnique = isValid && count === 1;
-      const score = !isValid ? 0 : isUnique ? 10 : 5;
-
-      roundScore += score;
-      details[cat] = { text: raw, isValid, isUnique, score };
-
-      if (room.currentRoundDbId && player.dbId) {
-        dbAnswerRows.push({
-          roundId: room.currentRoundDbId,
-          playerId: player.dbId,
-          category: cat,
-          answerText: raw,
-          isValid,
-          isUnique,
-          score,
-        });
-      }
-    }
-
-    player.totalScore += roundScore;
-    playerResults.push({
-      playerId: player.id,
-      displayName: player.displayName,
-      roundScore,
-      totalScore: player.totalScore,
-      details,
-    });
-  }
-
-  playerResults.sort((a, b) => b.totalScore - a.totalScore);
-
-  room.lastRoundResult = {
-    roundNumber: room.currentRound,
-    letter: room.currentLetter,
-    results: playerResults,
-  };
-
-  if (room.currentRound >= room.totalRounds) {
-    room.status = "FINISHED";
-  }
-
-  // Persist round results asynchronously
-  try {
-    if (room.dbId) {
-      await prisma.gameRoom.update({
-        where: { id: room.dbId },
-        data: { status: room.status === "FINISHED" ? "FINISHED" : "SCORING" },
-      });
-    }
-    if (room.currentRoundDbId) {
-      await prisma.gameRound.update({
-        where: { id: room.currentRoundDbId },
-        data: { endedAt: new Date() },
-      });
-    }
-    if (dbAnswerRows.length > 0) {
-      await prisma.gameAnswer.createMany({ data: dbAnswerRows, skipDuplicates: true });
-    }
-    for (const p of room.players) {
-      if (p.dbId) {
-        await prisma.gamePlayer.update({
-          where: { id: p.dbId },
-          data: { totalScore: p.totalScore },
-        });
-      }
-    }
-  } catch (err) {
-    console.error("Error persisting round:", err);
-  }
-
-  broadcastRoom(room);
 }
 
-async function startNextRound(room) {
+/**
+ * مرحله ۱ هر دور: انتخاب نوبتی حرف از میان ۴ حرف تصادفی با مهلت ۱۰ ثانیه
+ */
+function startLetterPickPhase(room) {
+  clearRoomTimers(room);
   room.currentRound += 1;
-  const available = PERSIAN_LETTERS.filter((l) => !room.usedLetters.has(l));
-  const pool = available.length > 0 ? available : PERSIAN_LETTERS;
-  const letter = pool[Math.floor(Math.random() * pool.length)];
-  room.usedLetters.add(letter);
 
+  const onlinePlayers = room.players.filter((p) => p.isOnline);
+  const pickerPool = onlinePlayers.length > 0 ? onlinePlayers : room.players;
+  const pickerIndex = (room.currentRound - 1) % pickerPool.length;
+  const picker = pickerPool[pickerIndex];
+
+  const choices = pickRandomFourLetters(room.usedLetters);
+
+  room.status = "PICKING_LETTER";
+  room.letterPickerId = picker.id;
+  room.letterPickerName = picker.displayName;
+  room.letterChoices = choices;
+  room.letterPickEndsAt = Date.now() + 10 * 1000;
+  room.currentLetter = null;
+  room.stoppedByName = null;
+  room.roundEndsAt = null;
+  room.currentAnswers = new Map();
+  room.submittedPlayerIds = new Set();
+
+  broadcastRoom(room);
+
+  // اگر ظرف ۱۰ ثانیه انتخاب نکند، سرور خودکار از بین همین ۴ حرف انتخاب می‌کند
+  room.pickTimer = setTimeout(() => {
+    if (room.status === "PICKING_LETTER") {
+      const autoLetter =
+        room.letterChoices[Math.floor(Math.random() * room.letterChoices.length)];
+      io.to(room.code).emit("room:notice", {
+        message: `زمان انتخاب تمام شد! حرف «${autoLetter}» به‌صورت خودکار انتخاب گردید.`,
+      });
+      beginPlayingWithLetter(room, autoLetter);
+    }
+  }, 10 * 1000);
+}
+
+/**
+ * مرحله ۲: شروع رسمی بازی برای همه با حرف انتخاب‌شده
+ */
+async function beginPlayingWithLetter(room, letter) {
+  clearRoomTimers(room);
+  room.usedLetters.add(letter);
   room.currentLetter = letter;
+  room.letterChoices = [];
+  room.letterPickEndsAt = null;
   room.status = "PLAYING";
   room.currentAnswers = new Map();
   room.submittedPlayerIds = new Set();
+  room.stoppedByName = null;
   room.roundEndsAt = Date.now() + room.roundDurationSec * 1000;
 
   try {
@@ -237,12 +177,144 @@ async function startNextRound(room) {
     console.error("Error creating round in DB:", err);
   }
 
-  if (room.timer) clearTimeout(room.timer);
   room.timer = setTimeout(() => {
-    finishRound(room);
+    enterManualScoring(room, null);
   }, room.roundDurationSec * 1000);
 
   broadcastRoom(room);
+}
+
+/**
+ * مرحله ۳: پایان فوری دور (به محض زدن دکمه پایان توسط اولین نفر یا اتمام زمان) و ورود به امتیازدهی دستی
+ */
+function enterManualScoring(room, stopperName) {
+  if (room.status !== "PLAYING") return;
+  clearRoomTimers(room);
+
+  room.status = "SCORING";
+  room.roundEndsAt = null;
+  room.stoppedByName = stopperName;
+
+  const playerResults = room.players.map((player) => {
+    const answers = room.currentAnswers.get(player.id) || {};
+    const details = {};
+    for (const cat of room.categories) {
+      const raw = String(answers[cat] || "").trim();
+      details[cat] = { text: raw, score: 0 };
+    }
+    return {
+      playerId: player.id,
+      displayName: player.displayName,
+      roundScore: 0,
+      totalScore: player.totalScore,
+      details,
+    };
+  });
+
+  room.lastRoundResult = {
+    roundNumber: room.currentRound,
+    letter: room.currentLetter,
+    results: playerResults,
+  };
+
+  if (stopperName) {
+    io.to(room.code).emit("room:notice", {
+      message: `${stopperName} زودتر از همه تمام کرد و دور برای همه به پایان رسید!`,
+    });
+  }
+
+  broadcastRoom(room);
+}
+
+/**
+ * ثبت نهایی امتیازهای دستی این دور در مجموع بازیکنان و دیتابیس
+ */
+async function commitRoundScores(room) {
+  if (!room.lastRoundResult) return;
+  const dbAnswerRows = [];
+
+  for (const res of room.lastRoundResult.results) {
+    const player = room.players.find((p) => p.id === res.playerId);
+    if (!player) continue;
+
+    let roundSum = 0;
+    for (const cat of room.categories) {
+      const d = res.details[cat] || { text: "", score: 0 };
+      roundSum += d.score;
+      if (room.currentRoundDbId && player.dbId) {
+        dbAnswerRows.push({
+          roundId: room.currentRoundDbId,
+          playerId: player.dbId,
+          category: cat,
+          answerText: d.text,
+          isValid: d.score > 0,
+          isUnique: d.score >= 10,
+          score: d.score,
+        });
+      }
+    }
+
+    res.roundScore = roundSum;
+    player.totalScore += roundSum;
+    res.totalScore = player.totalScore;
+  }
+
+  const roundScoresMap = {};
+  for (const r of room.lastRoundResult.results) {
+    roundScoresMap[r.playerId] = r.roundScore;
+  }
+  room.roundHistory.push({
+    roundNumber: room.lastRoundResult.roundNumber,
+    letter: room.lastRoundResult.letter,
+    scores: roundScoresMap,
+  });
+
+  // محاسبه قطعی مجموع امتیاز هر بازیکن از جمع تمام دورهای ثبت‌شده
+  for (const player of room.players) {
+    player.totalScore = room.roundHistory.reduce(
+      (sum, rh) => sum + (rh.scores[player.id] || 0),
+      0
+    );
+  }
+  for (const r of room.lastRoundResult.results) {
+    const pl = room.players.find((p) => p.id === r.playerId);
+    if (pl) r.totalScore = pl.totalScore;
+  }
+  room.lastRoundResult.results.sort((a, b) => b.totalScore - a.totalScore);
+  room.finalStandings = [...room.players]
+    .map((p) => ({
+      playerId: p.id,
+      displayName: p.displayName,
+      totalScore: p.totalScore,
+      roundScores: room.roundHistory.map((rh) => ({
+        roundNumber: rh.roundNumber,
+        letter: rh.letter,
+        score: rh.scores[p.id] || 0,
+      })),
+    }))
+    .sort((a, b) => b.totalScore - a.totalScore);
+
+  try {
+    if (room.currentRoundDbId) {
+      await prisma.gameRound.update({
+        where: { id: room.currentRoundDbId },
+        data: { endedAt: new Date() },
+      });
+    }
+    if (dbAnswerRows.length > 0) {
+      await prisma.gameAnswer.createMany({ data: dbAnswerRows, skipDuplicates: true });
+    }
+    for (const p of room.players) {
+      if (p.dbId) {
+        await prisma.gamePlayer.update({
+          where: { id: p.dbId },
+          data: { totalScore: p.totalScore },
+        });
+      }
+    }
+  } catch (err) {
+    console.error("Error persisting manual scores:", err);
+  }
 }
 
 io.on("connection", (socket) => {
@@ -253,7 +325,7 @@ io.on("connection", (socket) => {
         return cb?.({ error: "لطفاً نام نمایشی معتبر (حداقل ۲ حرف) وارد کنید." });
       }
 
-      const totalRounds = Math.min(10, Math.max(1, Number(payload?.totalRounds) || 5));
+      const totalRounds = Math.min(12, Math.max(1, Number(payload?.totalRounds) || 9));
       const roundDurationSec = Math.min(120, Math.max(60, Number(payload?.roundDurationSec) || 90));
       const categories =
         Array.isArray(payload?.categories) && payload.categories.length >= 3
@@ -303,13 +375,21 @@ io.on("connection", (socket) => {
         categories,
         currentRound: 0,
         currentLetter: null,
+        letterPickerId: null,
+        letterPickerName: null,
+        letterChoices: [],
+        letterPickEndsAt: null,
         currentRoundDbId: null,
         roundEndsAt: null,
+        stoppedByName: null,
         usedLetters: new Set(),
         currentAnswers: new Map(),
         submittedPlayerIds: new Set(),
         lastRoundResult: null,
+        roundHistory: [],
+        finalStandings: null,
         timer: null,
+        pickTimer: null,
         lastActivityAt: Date.now(),
         players: [
           {
@@ -404,42 +484,101 @@ io.on("connection", (socket) => {
       return cb?.({ error: "برای شروع بازی حداقل ۲ بازیکن آنلاین لازم است." });
     }
     room.lastActivityAt = Date.now();
-    await startNextRound(room);
+    startLetterPickPhase(room);
     cb?.({ ok: true });
   });
 
+  // انتخاب حرف توسط بازیکنی که نوبتش است
+  socket.on("game:pick-letter", async (payload, cb) => {
+    const room = rooms.get(socket.data.roomCode);
+    if (!room || room.status !== "PICKING_LETTER") {
+      return cb?.({ error: "در حال حاضر زمان انتخاب حرف نیست." });
+    }
+    if (room.letterPickerId !== socket.data.playerId) {
+      return cb?.({ error: "الان نوبت شما برای انتخاب حرف نیست." });
+    }
+    const letter = String(payload?.letter || "");
+    if (!room.letterChoices.includes(letter)) {
+      return cb?.({ error: "حرف انتخاب‌شده معتبر نیست." });
+    }
+    room.lastActivityAt = Date.now();
+    await beginPlayingWithLetter(room, letter);
+    cb?.({ ok: true });
+  });
+
+  // همگام‌سازی زنده پاسخ‌های در حال تایپ (تا وقتی نفر اول پایان را زد، پاسخ‌های بقیه هم حفظ شود)
+  socket.on("game:draft-answers", (payload) => {
+    const room = rooms.get(socket.data.roomCode);
+    if (!room || room.status !== "PLAYING") return;
+    room.currentAnswers.set(socket.data.playerId, payload?.answers || {});
+  });
+
+  // اولین نفری که دکمه پایان را می‌زند، دور برای همه بلافاصله تمام می‌شود
   socket.on("game:submit", async (payload, cb) => {
     const room = rooms.get(socket.data.roomCode);
     if (!room || room.status !== "PLAYING") {
-      return cb?.({ error: "در حال حاضر دور فعالی برای ثبت پاسخ وجود ندارد." });
+      return cb?.({ error: "دور فعالی برای پایان دادن وجود ندارد." });
     }
     const playerId = socket.data.playerId;
+    const player = room.players.find((p) => p.id === playerId);
     room.currentAnswers.set(playerId, payload?.answers || {});
     room.submittedPlayerIds.add(playerId);
     room.lastActivityAt = Date.now();
 
-    const onlineCount = room.players.filter((p) => p.isOnline).length;
-    if (room.submittedPlayerIds.size >= onlineCount) {
-      await finishRound(room);
-    } else {
-      broadcastRoom(room);
-    }
+    enterManualScoring(room, player?.displayName || "یک بازیکن");
     cb?.({ ok: true });
   });
 
+  // امتیازدهی دستی هر خانه (۰، ۵، ۱۰، ۲۰)
+  socket.on("game:set-score", (payload, cb) => {
+    const room = rooms.get(socket.data.roomCode);
+    if (!room || room.status !== "SCORING" || !room.lastRoundResult) {
+      return cb?.({ error: "در حال حاضر در مرحله امتیازدهی نیستیم." });
+    }
+    const { targetPlayerId, category, score } = payload || {};
+    const numScore = Number(score);
+    if (!ALLOWED_MANUAL_SCORES.has(numScore)) {
+      return cb?.({ error: "امتیاز مجاز فقط ۰، ۵، ۱۰ یا ۲۰ است." });
+    }
+
+    const row = room.lastRoundResult.results.find((r) => r.playerId === targetPlayerId);
+    if (!row || !row.details[category]) {
+      return cb?.({ error: "خانه مورد نظر یافت نشد." });
+    }
+
+    row.details[category].score = numScore;
+    row.roundScore = Object.values(row.details).reduce((sum, d) => sum + d.score, 0);
+    const player = room.players.find((p) => p.id === targetPlayerId);
+    row.totalScore = (player?.totalScore || 0) + row.roundScore;
+
+    room.lastActivityAt = Date.now();
+    broadcastRoom(room);
+    cb?.({ ok: true });
+  });
+
+  // تأیید امتیازات دستی و رفتن به انتخاب حرف نفر بعدی (یا پایان بازی)
   socket.on("game:next-round", async (_, cb) => {
     const room = rooms.get(socket.data.roomCode);
     if (!room) return cb?.({ error: "اتاق یافت نشد." });
     if (room.hostPlayerId !== socket.data.playerId) {
-      return cb?.({ error: "فقط میزبان می‌تواند دور بعدی را آغاز کند." });
+      return cb?.({ error: "فقط میزبان می‌تواند امتیازها را نهایی کرده و به دور بعدی برود." });
     }
+
+    await commitRoundScores(room);
+
     if (room.currentRound >= room.totalRounds) {
       room.status = "FINISHED";
+      if (room.dbId) {
+        prisma.gameRoom
+          .update({ where: { id: room.dbId }, data: { status: "FINISHED" } })
+          .catch(() => {});
+      }
       broadcastRoom(room);
       return cb?.({ ok: true });
     }
+
     room.lastActivityAt = Date.now();
-    await startNextRound(room);
+    startLetterPickPhase(room);
     cb?.({ ok: true });
   });
 
@@ -449,10 +588,18 @@ io.on("connection", (socket) => {
     if (room.hostPlayerId !== socket.data.playerId) {
       return cb?.({ error: "فقط میزبان می‌تواند بازی را مجدد شروع کند." });
     }
+    clearRoomTimers(room);
     room.status = "WAITING";
     room.currentRound = 0;
     room.currentLetter = null;
+    room.letterPickerId = null;
+    room.letterPickerName = null;
+    room.letterChoices = [];
+    room.letterPickEndsAt = null;
+    room.stoppedByName = null;
     room.lastRoundResult = null;
+    room.roundHistory = [];
+    room.finalStandings = null;
     room.usedLetters.clear();
     room.players.forEach((p) => {
       p.totalScore = 0;
@@ -479,7 +626,7 @@ async function handleDisconnect(socket) {
 
   const remainingOnline = room.players.filter((p) => p.isOnline);
   if (remainingOnline.length === 0) {
-    if (room.timer) clearTimeout(room.timer);
+    clearRoomTimers(room);
     rooms.delete(code);
     if (room.dbId) {
       prisma.gameRoom
@@ -489,7 +636,6 @@ async function handleDisconnect(socket) {
     return;
   }
 
-  // Host Handoff (Section 3.5 important note)
   if (room.hostPlayerId === playerId) {
     room.hostPlayerId = remainingOnline[0].id;
     io.to(code).emit("room:notice", {
@@ -500,12 +646,11 @@ async function handleDisconnect(socket) {
   broadcastRoom(room);
 }
 
-// Cleanup inactive rooms every 10 minutes (Section 12)
 setInterval(() => {
   const cutoff = Date.now() - 45 * 60 * 1000;
   for (const [code, room] of rooms.entries()) {
     if (room.lastActivityAt < cutoff) {
-      if (room.timer) clearTimeout(room.timer);
+      clearRoomTimers(room);
       rooms.delete(code);
       if (room.dbId) {
         prisma.gameRoom
