@@ -1,0 +1,344 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@font-face {
+  font-family: "IRAN Rounded";
+  src: url("/fonts/IRAN%20Rounded.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --bg-page: #F8F1E7;
+  --bg-surface: #FFFFFF;
+  --bg-surface-soft: #FAF3E9;
+  --bg-nav: rgba(255, 255, 255, 0.95);
+  --border-color: #E9DCCB;
+  --text-main: #23191B;
+  --text-muted: #6B5B5E;
+  --text-crimson: #641E2B;
+  --text-pomegranate: #A83246;
+  --text-green: #315C48;
+  --hero-from: #561622;
+  --hero-via: #641E2B;
+  --hero-to: #3A0E17;
+  --hero-card-from: #FFFFFF;
+  --hero-card-to: #FAF3E9;
+  --hero-mini-bg: rgba(248, 241, 231, 0.8);
+  --hero-mini-hover: #FFFFFF;
+}
+
+html.dark {
+  --bg-page: #130A0D;
+  --bg-surface: #1F1217;
+  --bg-surface-soft: #2A181F;
+  --bg-nav: rgba(22, 12, 16, 0.95);
+  --border-color: #3B232C;
+  --text-main: #F5ECE6;
+  --text-muted: #C5B0B6;
+  --text-crimson: #F2CC8B;
+  --text-pomegranate: #F07389;
+  --text-green: #69C49D;
+  --hero-from: #2A0A12;
+  --hero-via: #3D101B;
+  --hero-to: #17060B;
+  --hero-card-from: #241319;
+  --hero-card-to: #190C11;
+  --hero-mini-bg: #2C1820;
+  --hero-mini-hover: #361E27;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: "IRAN Rounded", Tahoma, sans-serif;
+  }
+  body {
+    background-color: var(--bg-page);
+    color: var(--text-main);
+    font-family: "IRAN Rounded", Tahoma, sans-serif;
+    font-feature-settings: "ss01";
+    transition: background-color 0.25s ease, color 0.25s ease;
+  }
+}
+
+.yalda-pattern {
+  background-image: radial-gradient(rgba(100, 30, 43, 0.06) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+html.dark .yalda-pattern {
+  background-image: radial-gradient(rgba(213, 173, 104, 0.08) 1px, transparent 1px);
+}
+
+/* نوار ناوبری یکپارچه */
+.vonar-header {
+  background-color: var(--bg-nav);
+  border-color: var(--border-color);
+}
+
+.vonar-nav-link {
+  color: var(--text-main);
+}
+.vonar-nav-link:hover {
+  background-color: var(--bg-surface-soft);
+  color: var(--text-crimson);
+}
+
+.vonar-nav-active {
+  background-color: #641E2B;
+  color: #FFFFFF;
+}
+html.dark .vonar-nav-active {
+  background-color: #A83246;
+  color: #FFFFFF;
+}
+
+.vonar-logo-img {
+  transition: all 0.25s ease;
+}
+html.dark .vonar-logo-img {
+  background-color: transparent;
+  padding: 0;
+  filter: drop-shadow(0 2px 10px rgba(255, 255, 255, 0.14));
+}
+
+/* هیرو و کارت داخلی آن */
+.vonar-hero-bg {
+  background-image: linear-gradient(to bottom left, var(--hero-from), var(--hero-via), var(--hero-to));
+}
+
+.vonar-hero-card {
+  background-image: linear-gradient(to bottom, var(--hero-card-from), var(--hero-card-to));
+  border: 1px solid var(--border-color);
+}
+
+.vonar-hero-mini {
+  background-color: var(--hero-mini-bg);
+  border: 1px solid var(--border-color);
+}
+.vonar-hero-mini:hover {
+  background-color: var(--hero-mini-hover);
+}
+
+/* کارت‌ها و دکمه‌ها */
+.card-vonar {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  @apply rounded-2xl shadow-card transition-all duration-200;
+}
+
+html.dark .card-vonar {
+  box-shadow: 0 8px 28px -8px rgba(0, 0, 0, 0.55);
+}
+
+/* هماهنگ‌سازی رنگ‌های متن و پس‌زمینه در تمام صفحات */
+.text-vonar-ink {
+  color: var(--text-main);
+}
+.text-vonar-muted {
+  color: var(--text-muted);
+}
+html.dark .text-vonar-crimson {
+  color: var(--text-crimson) !important;
+}
+html.dark .text-vonar-pomegranate {
+  color: var(--text-pomegranate) !important;
+}
+html.dark .text-vonar-green {
+  color: var(--text-green) !important;
+}
+html.dark .bg-white {
+  background-color: var(--bg-surface);
+}
+html.dark .bg-vonar-cream,
+html.dark .bg-vonar-cream\/40,
+html.dark .bg-vonar-cream\/50,
+html.dark .bg-vonar-cream\/60,
+html.dark .bg-vonar-cream\/70,
+html.dark .bg-vonar-cream-deep\/40 {
+  background-color: var(--bg-surface-soft) !important;
+}
+html.dark .border-\[\#E9DCCB\],
+html.dark .border-\[\#EFE3D3\],
+html.dark .border-\[\#F0E6D8\],
+html.dark .border-\[\#F3EAE0\],
+html.dark .border-\[\#E5D5C1\],
+html.dark .divide-\[\#F5EDE1\] > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--border-color) !important;
+}
+
+html.dark .bg-emerald-50 {
+  background-color: rgba(49, 92, 72, 0.28) !important;
+  border-color: rgba(105, 196, 157, 0.35) !important;
+  color: #8BE0BA !important;
+}
+html.dark .bg-amber-50 {
+  background-color: rgba(213, 173, 104, 0.16) !important;
+  border-color: rgba(213, 173, 104, 0.35) !important;
+  color: #F4D399 !important;
+}
+html.dark .bg-red-50 {
+  background-color: rgba(168, 50, 70, 0.22) !important;
+  border-color: rgba(240, 115, 137, 0.35) !important;
+  color: #FCA5A5 !important;
+}
+html.dark footer {
+  background-color: #1B0A0F !important;
+  border-color: var(--border-color) !important;
+}
+
+.btn-primary {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl bg-vonar-crimson px-5 py-2.5 text-sm font-medium text-white shadow-sm transition-all duration-200 hover:bg-vonar-pomegranate active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed;
+}
+html.dark .btn-primary {
+  background-color: #A83246;
+}
+html.dark .btn-primary:hover {
+  background-color: #C03D54;
+}
+
+.btn-secondary {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  color: var(--text-crimson);
+  @apply inline-flex items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-medium transition-all duration-200 disabled:opacity-50;
+}
+.btn-secondary:hover {
+  background-color: var(--bg-surface-soft);
+}
+
+.btn-green {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl bg-vonar-green px-5 py-2.5 text-sm font-medium text-white shadow-sm transition-all duration-200 hover:bg-vonar-green-dark disabled:opacity-50;
+}
+
+.input-vonar {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  color: var(--text-main);
+  @apply w-full rounded-xl px-4 py-2.5 text-sm placeholder:text-vonar-muted/60 focus:border-vonar-crimson focus:outline-none focus:ring-2 focus:ring-vonar-crimson/15 transition;
+}
+
+/* انیمیشن موج دایره‌ای تغییر تم */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+/* انیمیشن‌های هیرو، سقوط میوه‌ها و شعله آتش */
+@keyframes floatSlow {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-10px); }
+}
+@keyframes floatReverse {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(8px); }
+}
+@keyframes orbPulse {
+  0%, 100% { opacity: 0.35; transform: scale(1); }
+  50% { opacity: 0.6; transform: scale(1.12); }
+}
+@keyframes fadeUpIn {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes shimmerSweep {
+  0% { transform: translateX(120%); }
+  100% { transform: translateX(-120%); }
+}
+@keyframes yaldaFall {
+  0% { transform: translate3d(0, -160px, 0) rotate(0deg); opacity: 0; }
+  12% { opacity: var(--item-opacity, 0.72); }
+  50% { transform: translate3d(var(--sway-x, 22px), 300px, 0) rotate(180deg); opacity: var(--item-opacity, 0.72); }
+  88% { opacity: var(--item-opacity, 0.72); }
+  100% { transform: translate3d(calc(var(--sway-x, 22px) * -0.7), 720px, 0) rotate(360deg); opacity: 0; }
+}
+@keyframes flameOuter {
+  0%, 100% { transform: scaleY(0.92) scaleX(1.03) skewX(-2deg); }
+  25% { transform: scaleY(1.16) scaleX(0.94) skewX(3deg); }
+  50% { transform: scaleY(0.86) scaleX(1.06) skewX(-3deg); }
+  75% { transform: scaleY(1.22) scaleX(0.92) skewX(2deg); }
+}
+@keyframes flameMid {
+  0%, 100% { transform: scaleY(1.08) scaleX(0.96) skewX(2deg); }
+  33% { transform: scaleY(0.82) scaleX(1.05) skewX(-3deg); }
+  66% { transform: scaleY(1.18) scaleX(0.93) skewX(3deg); }
+}
+@keyframes flameCore {
+  0%, 100% { transform: scaleY(0.88) scaleX(1.04); opacity: 0.9; }
+  50% { transform: scaleY(1.2) scaleX(0.9); opacity: 1; }
+}
+@keyframes emberRise {
+  0% { transform: translateY(0) scale(1); opacity: 0; }
+  25% { opacity: 1; }
+  100% { transform: translateY(-9px) translateX(2px) scale(0.3); opacity: 0; }
+}
+
+.animate-float-slow { animation: floatSlow 5.5s ease-in-out infinite; }
+.animate-float-reverse { animation: floatReverse 6.5s ease-in-out infinite; }
+.animate-orb { animation: orbPulse 7s ease-in-out infinite; }
+.animate-fade-up { animation: fadeUpIn 0.7s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.animate-fade-up-delay-1 { animation: fadeUpIn 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.12s both; }
+.animate-fade-up-delay-2 { animation: fadeUpIn 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.24s both; }
+.animate-yalda-fall {
+  animation-name: yaldaFall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform, opacity;
+}
+.flame-outer { transform-box: fill-box; transform-origin: bottom center; animation: flameOuter 2.2s ease-in-out infinite; }
+.flame-mid { transform-box: fill-box; transform-origin: bottom center; animation: flameMid 1.7s ease-in-out infinite; }
+.flame-core { transform-box: fill-box; transform-origin: bottom center; animation: flameCore 1.3s ease-in-out infinite; }
+.flame-ember-1 { animation: emberRise 2.4s ease-out infinite; }
+.flame-ember-2 { animation: emberRise 3s ease-out 1.2s infinite; }
+
+.btn-gold-shimmer { position: relative; overflow: hidden; }
+.btn-gold-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 25%, rgba(255, 255, 255, 0.45) 50%, transparent 75%);
+  transform: translateX(120%);
+}
+.btn-gold-shimmer:hover::after { animation: shimmerSweep 0.85s ease-out; }
+
+/* اسکرول‌بار اختصاصی وُنار هماهنگ با لایت‌مود و دارک‌مود */
+:root {
+  --scroll-track: #F2E7D8;
+  --scroll-thumb: #B24A5C;
+  --scroll-thumb-hover: #641E2B;
+}
+
+html.dark {
+  --scroll-track: #160C10;
+  --scroll-thumb: #5D2433;
+  --scroll-thumb-hover: #D5AD68;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) var(--scroll-track);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--scroll-track);
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: var(--scroll-thumb);
+  border-radius: 9999px;
+  border: 2px solid var(--scroll-track);
+  transition: background-color 0.2s ease;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scroll-thumb-hover);
+}

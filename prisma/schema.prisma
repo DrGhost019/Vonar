@@ -1,0 +1,327 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum PhotoStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum AdminRole {
+  SUPER_ADMIN
+  ADMIN
+}
+
+enum PoemCategory {
+  HAFEZ_FORTUNE
+  HAFEZ
+  SAADI
+  RUMI
+  WINTER_NIGHT
+  SHORT_QUOTE
+}
+
+enum FactCategory {
+  TRADITIONAL_RIDDLE
+  HISTORY
+  CITY_CUSTOMS
+  CHELLEH_STORIES
+  SYMBOLS
+}
+
+enum GameRoomStatus {
+  WAITING
+  PLAYING
+  SCORING
+  FINISHED
+  CLOSED
+}
+
+model User {
+  id               String             @id @default(cuid())
+  displayName      String
+  phone            String             @unique
+  phoneVerified    Boolean            @default(false)
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  otpVerifications OtpVerification[]
+  photoSubmissions PhotoSubmission[]
+  photoEntry       PhotoContestEntry?
+  riddleAnswers    RiddleAnswer[]
+  riddleScore      RiddleScore?
+
+  @@map("users")
+}
+
+model OtpVerification {
+  id        String   @id @default(cuid())
+  userId    String?
+  phone     String
+  codeHash  String
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  attempts  Int      @default(0)
+  createdAt DateTime @default(now())
+
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([phone, createdAt])
+  @@map("otp_verifications")
+}
+
+model PhotoSubmission {
+  id              String      @id @default(cuid())
+  userId          String
+  title           String?
+  caption         String?
+  imageUrl        String
+  mimeType        String
+  fileSize        Int
+  consentGiven    Boolean     @default(false)
+  status          PhotoStatus @default(PENDING)
+  rejectionReason String?
+  reviewedById    String?
+  reviewedAt      DateTime?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  user            User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reviewedBy      Admin?      @relation(fields: [reviewedById], references: [id], onDelete: SetNull)
+  contestEntry    PhotoContestEntry?
+
+  @@index([status, createdAt])
+  @@index([userId])
+  @@map("photo_submissions")
+}
+
+model PhotoContestEntry {
+  id           String          @id @default(cuid())
+  userId       String          @unique
+  submissionId String          @unique
+  isEligible   Boolean         @default(false)
+  isWinner     Boolean         @default(false)
+  drawnAt      DateTime?
+  createdAt    DateTime        @default(now())
+
+  user         User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  submission   PhotoSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+
+  @@index([isEligible, isWinner])
+  @@map("photo_contest_entries")
+}
+
+model Riddle {
+  id              String         @id @default(cuid())
+  question        String
+  acceptedAnswers String[]
+  hint            String?
+  points          Int            @default(10)
+  timeLimitSec    Int            @default(60)
+  orderIndex      Int            @default(0)
+  isTieBreaker    Boolean        @default(false)
+  isActive        Boolean        @default(true)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  answers         RiddleAnswer[]
+
+  @@index([isActive, orderIndex])
+  @@map("riddles")
+}
+
+model RiddleAnswer {
+  id            String   @id @default(cuid())
+  userId        String
+  riddleId      String
+  submittedText String
+  isCorrect     Boolean
+  pointsAwarded Int      @default(0)
+  responseMs    Int?
+  createdAt     DateTime @default(now())
+
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  riddle        Riddle   @relation(fields: [riddleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, riddleId])
+  @@index([riddleId])
+  @@map("riddle_answers")
+}
+
+model RiddleScore {
+  id             String   @id @default(cuid())
+  userId         String   @unique
+  totalPoints    Int      @default(0)
+  correctCount   Int      @default(0)
+  answeredCount  Int      @default(0)
+  totalTimeMs    Int      @default(0)
+  isWinner       Boolean  @default(false)
+  updatedAt      DateTime @updatedAt
+
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([totalPoints(sort: Desc), totalTimeMs(sort: Asc)])
+  @@map("riddle_scores")
+}
+
+model GameRoom {
+  id               String         @id @default(cuid())
+  code             String         @unique
+  hostSocketId     String?
+  hostName         String
+  status           GameRoomStatus @default(WAITING)
+  maxPlayers       Int            @default(10)
+  totalRounds      Int            @default(5)
+  roundDurationSec Int            @default(90)
+  categories       String[]
+  currentRound     Int            @default(0)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  players          GamePlayer[]
+  rounds           GameRound[]
+
+  @@index([status, updatedAt])
+  @@map("game_rooms")
+}
+
+model GamePlayer {
+  id          String       @id @default(cuid())
+  roomId      String
+  socketId    String?
+  displayName String
+  isHost      Boolean      @default(false)
+  isOnline    Boolean      @default(true)
+  totalScore  Int          @default(0)
+  joinedAt    DateTime     @default(now())
+
+  room        GameRoom     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  answers     GameAnswer[]
+
+  @@index([roomId])
+  @@map("game_players")
+}
+
+model GameRound {
+  id          String       @id @default(cuid())
+  roomId      String
+  roundNumber Int
+  letter      String
+  startedAt   DateTime     @default(now())
+  endedAt     DateTime?
+
+  room        GameRoom     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  answers     GameAnswer[]
+
+  @@unique([roomId, roundNumber])
+  @@map("game_rounds")
+}
+
+model GameAnswer {
+  id         String     @id @default(cuid())
+  roundId    String
+  playerId   String
+  category   String
+  answerText String
+  isValid    Boolean    @default(true)
+  isUnique   Boolean    @default(false)
+  score      Int        @default(0)
+  createdAt  DateTime   @default(now())
+
+  round      GameRound  @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  player     GamePlayer @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@unique([roundId, playerId, category])
+  @@map("game_answers")
+}
+
+model Poem {
+  id             String       @id @default(cuid())
+  ghazalNumber   Int?
+  title          String
+  poet           String
+  category       PoemCategory
+  content        String
+  interpretation String?
+  isActive       Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+
+  @@index([category, isActive])
+  @@map("poems")
+}
+
+model YaldaFact {
+  id        String       @id @default(cuid())
+  title     String
+  category  FactCategory
+  content   String
+  answer    String?
+  isActive  Boolean      @default(true)
+  createdAt DateTime     @default(now())
+
+  @@index([category, isActive])
+  @@map("yalda_facts")
+}
+
+model GreetingCard {
+  id          String   @id @default(cuid())
+  title       String
+  subtitle    String
+  message     String
+  themeColor  String   @default("#641E2B")
+  accentColor String   @default("#D5AD68")
+  badgeText   String   @default("یلدای ۱۴۰۵ • وُنار")
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  @@map("greeting_cards")
+}
+
+model Admin {
+  id              String             @id @default(cuid())
+  username        String             @unique
+  fullName        String
+  passwordHash    String
+  role            AdminRole          @default(ADMIN)
+  isActive        Boolean            @default(true)
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  reviewedPhotos  PhotoSubmission[]
+  activityLogs    AdminActivityLog[]
+
+  @@map("admins")
+}
+
+model AdminActivityLog {
+  id         String   @id @default(cuid())
+  adminId    String
+  action     String
+  targetType String
+  targetId   String?
+  details    Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  admin      Admin    @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt(sort: Desc)])
+  @@index([adminId])
+  @@map("admin_activity_logs")
+}
+
+model ContestSetting {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     String
+  label     String
+  updatedAt DateTime @updatedAt
+
+  @@map("contest_settings")
+}

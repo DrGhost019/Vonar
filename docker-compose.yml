@@ -1,0 +1,17 @@
+version: "3.9"
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: vonar-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: vonar
+      POSTGRES_PASSWORD: vonar_secret
+      POSTGRES_DB: vonar_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - vonar_pgdata:/var/lib/postgresql/data
+
+volumes:
+  vonar_pgdata:
