@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Heart, Sparkles, ShieldCheck } from "lucide-react";
+import { Heart, Sparkles, User } from "lucide-react";
 
 export default function AboutPage() {
   return (
@@ -35,7 +35,7 @@ export default function AboutPage() {
           </p>
         </div>
         <div className="card-vonar p-6 space-y-2">
-          <ShieldCheck className="h-6 w-6 text-vonar-green" />
+          <User className="h-6 w-6 text-vonar-green" />
           <h2 className="font-bold text-vonar-ink">شفافیت و حریم خصوصی</h2>
           <p className="text-xs leading-6 text-vonar-muted">
             اطلاعات تماس کاربران کاملاً محرمانه می‌ماند و قرعه‌کشی و امتیازدهی با قوانین شفاف انجام می‌شود.

@@ -12,6 +12,7 @@
 .env
 .env*.local
 !.env.example
+adminpanel.md
 
 # User-uploaded media & local temp files
 /public/uploads/*

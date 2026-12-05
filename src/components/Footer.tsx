@@ -49,7 +49,7 @@ export function Footer() {
                   href="/photo-contest"
                   className="hover:text-white transition"
                 >
-                  مسابقه عکس
+                  عکس یلدایی
                 </Link>
               </li>
               <li>
@@ -103,8 +103,8 @@ export function Footer() {
         <div className="mt-10 border-t border-white/15 pt-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-vonar-cream/70">
           <p>© ۱۴۰۵ وُنار — طراحی و اجرا توسط vo. تمامی حقوق محفوظ است.</p>
           <p>
-            حریم خصوصی شما اولویت ماست؛ شماره تلفن شرکت‌کنندگان هرگز به صورت
-            عمومی نمایش داده نمی‌شود.
+            شب یلدا بهانه است؛ مهم همین با هم بودن‌ها، خنده‌های از ته‌دل و
+            خاطره‌هایی است که تا سال‌ها گرم‌مان می‌کند.
           </p>
         </div>
       </div>

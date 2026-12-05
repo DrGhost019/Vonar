@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
-  ShieldCheck,
+  User,
   LayoutDashboard,
   Camera,
   HelpCircle,
@@ -270,7 +270,7 @@ export default function AdminPage() {
             />
           </div>
           <button type="submit" className="btn-primary w-full py-3">
-            <ShieldCheck className="h-4 w-4" /> ورود به پنل مدیریت
+            <User className="h-4 w-4" /> ورود به پنل مدیریت
           </button>
           <div className="text-center">
             <Link href="/" className="text-xs text-vonar-muted hover:text-vonar-crimson">
