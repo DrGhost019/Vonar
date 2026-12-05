@@ -17,22 +17,22 @@ export async function GET(req: Request) {
     pendingPhotos,
     approvedPhotos,
     eligibleEntries,
-    totalRiddles,
-    riddleParticipants,
+    yaldatonParticipants,
+    yaldatonSubmitted,
     activeRooms,
     allRooms,
     users,
     logs,
     photoWinner,
-    riddleWinner,
+    yaldatonWinner,
   ] = await Promise.all([
     prisma.user.count(),
     prisma.photoSubmission.count(),
     prisma.photoSubmission.count({ where: { status: "PENDING" } }),
     prisma.photoSubmission.count({ where: { status: "APPROVED" } }),
     prisma.photoContestEntry.count({ where: { isEligible: true } }),
-    prisma.riddle.count({ where: { isActive: true } }),
-    prisma.riddleScore.count(),
+    prisma.hackathonEntry.count(),
+    prisma.hackathonEntry.count({ where: { repoUrl: { not: null } } }),
     prisma.gameRoom.count({ where: { status: { in: ["WAITING", "PLAYING"] } } }),
     prisma.gameRoom.findMany({
       orderBy: { updatedAt: "desc" },
@@ -44,14 +44,15 @@ export async function GET(req: Request) {
         ? {
             OR: [
               { displayName: { contains: q, mode: "insensitive" } },
-              { phone: { contains: q } },
+              { username: { contains: q, mode: "insensitive" } },
+              { email: { contains: q, mode: "insensitive" } },
             ],
           }
         : undefined,
       orderBy: { createdAt: "desc" },
       take: 50,
       include: {
-        riddleScore: true,
+        hackathonEntry: true,
         _count: { select: { photoSubmissions: true } },
       },
     }),
@@ -63,13 +64,14 @@ export async function GET(req: Request) {
     prisma.photoContestEntry.findFirst({
       where: { isWinner: true },
       include: {
-        user: { select: { displayName: true, phone: true } },
+        user: { select: { displayName: true, email: true } },
         submission: { select: { title: true, imageUrl: true } },
       },
     }),
-    prisma.riddleScore.findFirst({
-      where: { isWinner: true },
-      include: { user: { select: { displayName: true, phone: true } } },
+    prisma.hackathonEntry.findFirst({
+      where: { status: "WINNER" },
+      orderBy: { finalScore: "desc" },
+      include: { user: { select: { displayName: true, username: true, email: true } } },
     }),
   ]);
 
@@ -80,13 +82,14 @@ export async function GET(req: Request) {
       pendingPhotos,
       approvedPhotos,
       eligibleEntries,
-      totalRiddles,
-      riddleParticipants,
+      riddleParticipants: yaldatonParticipants,
+      yaldatonParticipants,
+      yaldatonSubmitted,
       activeRooms,
     },
     rooms: allRooms,
     users,
     logs,
-    winners: { photoWinner, riddleWinner },
+    winners: { photoWinner, riddleWinner: yaldatonWinner, yaldatonWinner },
   });
 }

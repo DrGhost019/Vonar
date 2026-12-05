@@ -31,7 +31,7 @@ export function Footer() {
             <p className="mt-4 text-sm leading-7 text-vonar-cream/85 max-w-md">
               جشن آنلاین شب یلدا به میزبانی{" "}
               <strong className="text-white">vo. (وُ)</strong>؛ فضایی صمیمی برای
-              فال حافظ، مسابقه عکس، چالش چیستان و دورهمی بازی اسم و فامیل.
+              فال حافظ، مسابقه عکس، یلداتون و دورهمی بازی اسم و فامیل.
             </p>
           </div>
 
@@ -53,8 +53,8 @@ export function Footer() {
                 </Link>
               </li>
               <li>
-                <Link href="/riddles" className="hover:text-white transition">
-                  مسابقه چیستان
+                <Link href="/yaldaton" className="hover:text-white transition">
+                  یلداتون
                 </Link>
               </li>
               <li>

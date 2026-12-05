@@ -35,6 +35,14 @@ enum FactCategory {
   SYMBOLS
 }
 
+enum HackathonStatus {
+  REGISTERED
+  SUBMITTED
+  APPROVED
+  REJECTED
+  WINNER
+}
+
 enum GameRoomStatus {
   WAITING
   PLAYING
@@ -62,6 +70,7 @@ model User {
   photoEntry       PhotoContestEntry?
   riddleAnswers    RiddleAnswer[]
   riddleScore      RiddleScore?
+  hackathonEntry   HackathonEntry?
 
   @@map("users")
 }
@@ -330,4 +339,28 @@ model ContestSetting {
   updatedAt DateTime @updatedAt
 
   @@map("contest_settings")
+}
+
+model HackathonEntry {
+  id                String          @id @default(cuid())
+  userId            String          @unique
+  topicNumber       Int
+  topicLockedAt     DateTime
+  freeTopicProposal String?
+  proposalApproved  Boolean         @default(false)
+  repoUrl           String?
+  submittedAt       DateTime?
+  rubricScores      Json?
+  rawScore          Float?
+  multiplier        Float           @default(1)
+  finalScore        Float?
+  status            HackathonStatus @default(REGISTERED)
+  judgeNote         String?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  user              User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status, finalScore(sort: Desc)])
+  @@map("hackathon_entries")
 }

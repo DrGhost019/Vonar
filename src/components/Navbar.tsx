@@ -17,7 +17,7 @@ const NAV_LINKS = [
   { href: "/", label: "صفحه اصلی" },
   { href: "/hafez", label: "فال حافظ" },
   { href: "/photo-contest", label: "عکس یلدایی" },
-  { href: "/riddles", label: "مسابقه چیستان" },
+  { href: "/yaldaton", label: "یلداتون" },
   { href: "/name-family", label: "اسم و فامیل" },
   { href: "/poems", label: "اشعار یلدا" },
   { href: "/facts", label: "دانستنی‌ها" },

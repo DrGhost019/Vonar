@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { AdminYaldatonTab } from "@/components/AdminYaldatonTab";
 import {
   User,
   LayoutDashboard,
@@ -284,8 +285,8 @@ export default function AdminPage() {
 
   const menu: Array<{ id: Tab; label: string; icon: React.ReactNode }> = [
     { id: "dashboard", label: "داشبورد آمار", icon: <LayoutDashboard className="h-4 w-4" /> },
-    { id: "photos", label: "مسابقه عکس", icon: <Camera className="h-4 w-4" /> },
-    { id: "riddles", label: "مسابقه چیستان", icon: <HelpCircle className="h-4 w-4" /> },
+    { id: "photos", label: "عکس یلدایی", icon: <Camera className="h-4 w-4" /> },
+    { id: "riddles", label: "داوری یلداتون", icon: <HelpCircle className="h-4 w-4" /> },
     { id: "lottery", label: "قرعه‌کشی و برندگان", icon: <Trophy className="h-4 w-4" /> },
     { id: "users", label: "کاربران", icon: <Users className="h-4 w-4" /> },
     { id: "rooms", label: "اتاق‌های بازی", icon: <Gamepad2 className="h-4 w-4" /> },
@@ -380,7 +381,7 @@ export default function AdminPage() {
                 { label: "کل کاربران ثبت‌نامی", val: overview.stats.totalUsers },
                 { label: "عکس‌های در انتظار تأیید", val: overview.stats.pendingPhotos },
                 { label: "عکس‌های واجد شرایط قرعه‌کشی", val: overview.stats.eligibleEntries },
-                { label: "شرکت‌کنندگان چیستان", val: overview.stats.riddleParticipants },
+                { label: "شرکت‌کنندگان یلداتون", val: overview.stats.riddleParticipants },
               ].map((kpi) => (
                 <div key={kpi.label} className="card-vonar p-5">
                   <p className="text-xs text-vonar-muted">{kpi.label}</p>
@@ -518,63 +519,7 @@ export default function AdminPage() {
         )}
 
         {tab === "riddles" && (
-          <div className="space-y-6">
-            <form onSubmit={addRiddle} className="card-vonar p-5 space-y-3">
-              <h2 className="text-base font-bold text-vonar-crimson flex items-center gap-1.5">
-                <Plus className="h-4 w-4" /> افزودن چیستان جدید به مسابقه
-              </h2>
-              <input
-                type="text"
-                required
-                value={newRiddleQ}
-                onChange={(e) => setNewRiddleQ(e.target.value)}
-                placeholder="متن سؤال چیستان..."
-                className="input-vonar"
-              />
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <input
-                  type="text"
-                  required
-                  value={newRiddleAns}
-                  onChange={(e) => setNewRiddleAns(e.target.value)}
-                  placeholder="پاسخ‌های قابل قبول (با ویرگول جدا کنید: انار، دانه‌های انار)"
-                  className="input-vonar"
-                />
-                <input
-                  type="text"
-                  value={newRiddleHint}
-                  onChange={(e) => setNewRiddleHint(e.target.value)}
-                  placeholder="راهنمایی (اختیاری)"
-                  className="input-vonar"
-                />
-              </div>
-              <button type="submit" className="btn-primary text-xs">ذخیره چیستان</button>
-            </form>
-
-            <div className="card-vonar p-5">
-              <h3 className="font-bold text-sm mb-3">فهرست چیستان‌های فعال ({riddlesData.riddles.length})</h3>
-              <div className="space-y-2 text-xs">
-                {riddlesData.riddles.map((r) => (
-                  <div key={r.id} className="flex items-center justify-between rounded-xl bg-vonar-cream/50 p-3">
-                    <div>
-                      <p className="font-bold">{r.orderIndex}. {r.question}</p>
-                      <p className="text-vonar-muted mt-0.5">پاسخ‌ها: {r.acceptedAnswers.join(" / ")}</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        await fetch(`/api/admin/riddles?id=${r.id}`, { method: "DELETE" });
-                        refreshAll();
-                      }}
-                      className="text-red-600 hover:underline"
-                    >
-                      حذف
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
+          <AdminYaldatonTab onToast={showToast} />
         )}
 
         {tab === "users" && overview && (

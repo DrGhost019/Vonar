@@ -7,7 +7,7 @@ import { PersianDigitsEnforcer } from "@/components/PersianDigitsEnforcer";
 export const metadata: Metadata = {
   title: "وُنار | یه شب بلند، کلی خاطره قشنگ!",
   description:
-    "جشن آنلاین شب یلدا توسط vo. — فال حافظ، مسابقه عکس یلدایی، مسابقه چیستان، بازی آنلاین اسم و فامیل، اشعار و کارت تبریک شب چله.",
+    "جشن آنلاین شب یلدا توسط vo. — فال حافظ، مسابقه عکس یلدایی، یلداتون، بازی آنلاین اسم و فامیل، اشعار و کارت تبریک شب چله.",
 };
 
 export default function RootLayout({

@@ -110,7 +110,7 @@ export function YaldaHero({ photoCount, riddlePlayers }: YaldaHeroProps) {
               </span>
               <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-4 py-1.5 backdrop-blur-sm">
                 <HelpCircle className="h-4 w-4 text-vonar-gold" />
-                {riddlePlayers} شرکت‌کننده چیستان
+                {riddlePlayers} شرکت‌کننده یلداتون
               </span>
               <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-4 py-1.5 backdrop-blur-sm">
                 <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />

@@ -33,7 +33,7 @@ export default async function HomePage() {
       },
     }),
     prisma.photoSubmission.count({ where: { status: "APPROVED" } }),
-    prisma.riddleScore.count(),
+    prisma.hackathonEntry.count(),
   ]);
 
   const photoActive = settings.photo_contest_active !== "false";
@@ -112,19 +112,18 @@ export default async function HomePage() {
                   {riddleActive ? "در حال برگزاری" : "بسته شده"}
                 </span>
               </div>
-              <h3 className="mt-4 text-xl font-bold text-vonar-ink">مسابقه چیستان</h3>
+              <h3 className="mt-4 text-xl font-bold text-vonar-ink">یلداتون</h3>
               <p className="mt-2 text-sm sm:text-base leading-7 text-vonar-muted">
-                فکر می‌کنی بتونی رکورد چیستان‌ها رو بزنی؟ به هر چیستان درست ۱۰ امتیاز تعلق
-                می‌گیره و شرکت‌کننده‌ای که بالاترین امتیاز نهایی رو بیاره برنده جایزه می‌شه.
+                هفت روز فرصت داری یکی از ۸ چالش وب شب چله رو از صفر بسازی و با یک لینک ریپوی گیت‌هاب در رقابت برنامه‌نویس‌های یلداتون شرکت کنی.
               </p>
             </div>
             <div className="mt-6 flex items-center justify-between border-t border-[#F0E6D8] pt-4">
               <span className="text-xs sm:text-sm text-vonar-muted flex items-center gap-1.5">
                 <Trophy className="h-4 w-4 text-vonar-gold" />
-                {riddlePlayers} شرکت‌کننده در جدول امتیازات
+                {riddlePlayers} شرکت‌کننده در یلداتون
               </span>
-              <Link href="/riddles" className="btn-green text-xs sm:text-sm">
-                شروع چیستان و جدول
+              <Link href="/yaldaton" className="btn-green text-xs sm:text-sm">
+                ورود به یلداتون
                 <ArrowLeft className="h-4 w-4" />
               </Link>
             </div>
