@@ -9,7 +9,7 @@ import {
   XCircle,
   X,
   Trophy,
-  User,
+  ShieldCheck,
   Sparkles,
   ImagePlus,
   Search,
@@ -45,11 +45,7 @@ function toPersianDigits(input: string | number): string {
 }
 
 /** آیکون انار کامل و بدون دانه (هماهنگ با صفحه فال حافظ) */
-function WholePomegranateIcon({
-  className = "w-4 h-4",
-}: {
-  className?: string;
-}) {
+function WholePomegranateIcon({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -78,10 +74,7 @@ function WholePomegranateIcon({
 }
 
 export default function PhotoContestPage() {
-  const [user, setUser] = useState<{
-    userId: string;
-    displayName: string;
-  } | null>(null);
+  const [user, setUser] = useState<{ userId: string; displayName: string } | null>(null);
   const [gallery, setGallery] = useState<GalleryItem[]>([]);
   const [mySubmissions, setMySubmissions] = useState<MySubmission[]>([]);
   const [rules, setRules] = useState("");
@@ -106,9 +99,7 @@ export default function PhotoContestPage() {
   const [caption, setCaption] = useState("");
   const [consent, setConsent] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [msg, setMsg] = useState<{ type: "ok" | "err"; text: string } | null>(
-    null,
-  );
+  const [msg, setMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   async function loadAll() {
     try {
@@ -117,9 +108,7 @@ export default function PhotoContestPage() {
         fetch("/api/photos", { cache: "no-store" }),
       ]);
       const meData = meRes.ok ? await meRes.json().catch(() => ({})) : {};
-      const photosData = photosRes.ok
-        ? await photosRes.json().catch(() => ({}))
-        : {};
+      const photosData = photosRes.ok ? await photosRes.json().catch(() => ({})) : {};
 
       setUser(meData.user || null);
       setGallery(photosData.gallery || []);
@@ -143,7 +132,7 @@ export default function PhotoContestPage() {
       (item) =>
         (item.title || "").toLowerCase().includes(q) ||
         (item.caption || "").toLowerCase().includes(q) ||
-        item.authorName.toLowerCase().includes(q),
+        item.authorName.toLowerCase().includes(q)
     );
   }, [gallery, searchQuery]);
 
@@ -154,14 +143,14 @@ export default function PhotoContestPage() {
       if (e.key === "Escape") setLightboxIndex(null);
       if (e.key === "ArrowLeft") {
         setLightboxIndex((prev) =>
-          prev === null ? null : (prev + 1) % filteredGallery.length,
+          prev === null ? null : (prev + 1) % filteredGallery.length
         );
       }
       if (e.key === "ArrowRight") {
         setLightboxIndex((prev) =>
           prev === null
             ? null
-            : (prev - 1 + filteredGallery.length) % filteredGallery.length,
+            : (prev - 1 + filteredGallery.length) % filteredGallery.length
         );
       }
     }
@@ -208,7 +197,7 @@ export default function PhotoContestPage() {
       fd.append("consent", String(consent));
 
       const res = await fetch("/api/photos", { method: "POST", body: fd });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "خطا در ارسال عکس");
 
       setMsg({ type: "ok", text: data.message });
@@ -272,7 +261,16 @@ export default function PhotoContestPage() {
   };
 
   const activeLightboxItem =
-    lightboxIndex !== null ? (filteredGallery[lightboxIndex] ?? null) : null;
+    lightboxIndex !== null ? filteredGallery[lightboxIndex] ?? null : null;
+
+  const approvedSubmission =
+    mySubmissions.find((s) => s.status === "APPROVED") || null;
+  const pendingSubmission =
+    mySubmissions.find((s) => s.status === "PENDING") || null;
+  const lastRejectedSubmission =
+    !approvedSubmission && !pendingSubmission
+      ? mySubmissions.find((s) => s.status === "REJECTED") || null
+      : null;
 
   return (
     <main className="photo-theme min-h-[calc(100vh-5rem)] py-8 sm:py-12 px-4 sm:px-6 lg:px-8 relative overflow-hidden">
@@ -347,7 +345,6 @@ export default function PhotoContestPage() {
           box-shadow: 0 0 0 3px rgba(213, 173, 104, 0.2);
         }
 
-        /* هماهنگ‌سازی کارت ورود پیامکی با تم صفحه */
         .photo-theme .card-vonar {
           background-color: var(--ph-card) !important;
           border-color: var(--ph-border) !important;
@@ -396,8 +393,7 @@ export default function PhotoContestPage() {
             className="text-sm sm:text-base leading-relaxed max-w-2xl mx-auto"
             style={{ color: "var(--ph-subtitle)" }}
           >
-            لحظه‌های گرم دورهمی، سفره یلدا و لبخندهای امشب را ثبت کن و در گالری
-            عمومی وُنار با بقیه به اشتراک بگذار.
+            لحظه‌های گرم دورهمی، سفره یلدا و لبخندهای امشب را ثبت کن و در گالری عمومی وُنار با بقیه به اشتراک بگذار.
           </p>
         </header>
 
@@ -432,8 +428,7 @@ export default function PhotoContestPage() {
                 className="text-xs sm:text-sm mt-1 leading-6"
                 style={{ color: "var(--ph-subtitle)" }}
               >
-                برنده از طریق قرعه‌کشی شفاف میان تمام شرکت‌کنندگان واجد شرایط
-                انتخاب شد.
+                برنده از طریق قرعه‌کشی شفاف میان تمام شرکت‌کنندگان واجد شرایط انتخاب شد.
               </p>
             </div>
             {winner.submission?.imageUrl && (
@@ -465,8 +460,7 @@ export default function PhotoContestPage() {
               style={
                 activeTab === "gallery"
                   ? {
-                      background:
-                        "linear-gradient(270deg, #7C2233 0%, #5E1624 100%)",
+                      background: "linear-gradient(270deg, #7C2233 0%, #5E1624 100%)",
                       color: "#FFF8EC",
                       boxShadow: "0 8px 20px -8px rgba(100, 30, 43, 0.55)",
                     }
@@ -482,14 +476,8 @@ export default function PhotoContestPage() {
                 className="px-2 py-0.5 rounded-full text-[11px]"
                 style={
                   activeTab === "gallery"
-                    ? {
-                        backgroundColor: "rgba(255,255,255,0.18)",
-                        color: "#FFF8EC",
-                      }
-                    : {
-                        backgroundColor: "var(--ph-accent-soft)",
-                        color: "var(--ph-title)",
-                      }
+                    ? { backgroundColor: "rgba(255,255,255,0.18)", color: "#FFF8EC" }
+                    : { backgroundColor: "var(--ph-accent-soft)", color: "var(--ph-title)" }
                 }
               >
                 {toPersianDigits(gallery.length)}
@@ -503,8 +491,7 @@ export default function PhotoContestPage() {
               style={
                 activeTab === "submit"
                   ? {
-                      background:
-                        "linear-gradient(270deg, #7C2233 0%, #5E1624 100%)",
+                      background: "linear-gradient(270deg, #7C2233 0%, #5E1624 100%)",
                       color: "#FFF8EC",
                       boxShadow: "0 8px 20px -8px rgba(100, 30, 43, 0.55)",
                     }
@@ -521,14 +508,8 @@ export default function PhotoContestPage() {
                   className="px-2 py-0.5 rounded-full text-[11px]"
                   style={
                     activeTab === "submit"
-                      ? {
-                          backgroundColor: "rgba(255,255,255,0.18)",
-                          color: "#FFF8EC",
-                        }
-                      : {
-                          backgroundColor: "var(--ph-accent-soft)",
-                          color: "var(--ph-title)",
-                        }
+                      ? { backgroundColor: "rgba(255,255,255,0.18)", color: "#FFF8EC" }
+                      : { backgroundColor: "var(--ph-accent-soft)", color: "var(--ph-title)" }
                   }
                 >
                   {toPersianDigits(mySubmissions.length)}
@@ -565,10 +546,7 @@ export default function PhotoContestPage() {
                   color: "var(--ph-title)",
                 }}
               >
-                <User
-                  className="w-4 h-4"
-                  style={{ color: "var(--ph-pomegranate)" }}
-                />
+                <ShieldCheck className="w-4 h-4" style={{ color: "var(--ph-pomegranate)" }} />
                 <span>قوانین و حریم خصوصی</span>
               </button>
             )}
@@ -589,10 +567,7 @@ export default function PhotoContestPage() {
                 className="text-sm font-extrabold flex items-center gap-2"
                 style={{ color: "var(--ph-title)" }}
               >
-                <User
-                  className="w-4 h-4"
-                  style={{ color: "var(--ph-pomegranate)" }}
-                />
+                <ShieldCheck className="w-4 h-4" style={{ color: "var(--ph-pomegranate)" }} />
                 قوانین و حریم خصوصی عکس یلدایی
               </h2>
               <button
@@ -616,7 +591,6 @@ export default function PhotoContestPage() {
         {/* ================= بخش ۱: گالری عمومی عکس‌های یلدایی ================= */}
         {activeTab === "gallery" && (
           <section className="space-y-6">
-            {/* هدر گالری + جستجو */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <h2
@@ -782,9 +756,7 @@ export default function PhotoContestPage() {
                           <WholePomegranateIcon className="w-3.5 h-3.5" />
                           {item.authorName}
                         </span>
-                        <span style={{ color: "var(--ph-meta)" }}>
-                          قاب یلدا
-                        </span>
+                        <span style={{ color: "var(--ph-meta)" }}>قاب یلدا</span>
                       </div>
                     </div>
                   </button>
@@ -806,7 +778,6 @@ export default function PhotoContestPage() {
                   boxShadow: "var(--ph-shadow)",
                 }}
               >
-                {/* معرفی ۳ مرحله ساده در ستون راست */}
                 <div className="lg:col-span-6 space-y-6">
                   <div className="space-y-2">
                     <span
@@ -826,9 +797,7 @@ export default function PhotoContestPage() {
                       className="text-sm leading-8"
                       style={{ color: "var(--ph-subtitle)" }}
                     >
-                      برای ثبت عکس و شرکت در قرعه‌کشی، کافی است یک‌بار نام و
-                      شماره موبایلت را تأیید کنی. شماره‌ات کاملاً محرمانه
-                      می‌ماند و فقط برای هماهنگی جایزه استفاده می‌شود.
+                      برای ارسال عکس یلدایی و شرکت در قرعه‌کشی، وارد حساب کاربریت شو یا در چند ثانیه ثبت‌نام کن.
                     </p>
                   </div>
 
@@ -836,8 +805,8 @@ export default function PhotoContestPage() {
                     {[
                       {
                         step: "۱",
-                        title: "تأیید سریع با شماره موبایل",
-                        desc: "هر شماره تماس به‌عنوان یک شرکت‌کننده در قرعه‌کشی ثبت می‌شود.",
+                        title: "ورود یا ثبت‌نام در وُنار",
+                        desc: "هر حساب کاربری به‌عنوان یک شرکت‌کننده در قرعه‌کشی ثبت می‌شود.",
                       },
                       {
                         step: "۲",
@@ -846,8 +815,8 @@ export default function PhotoContestPage() {
                       },
                       {
                         step: "۳",
-                        title: "انتشار در گالری وُنار",
-                        desc: "پس از بررسی و تأیید، عکست در گالری عمومی نمایش داده می‌شود.",
+                        title: "انتشار در گالری و قرعه‌کشی",
+                        desc: "پس از تأیید، عکست در گالری نمایش داده می‌شود و وارد قرعه‌کشی می‌شوی.",
                       },
                     ].map((item) => (
                       <div
@@ -880,11 +849,10 @@ export default function PhotoContestPage() {
                   </div>
                 </div>
 
-                {/* کارت احراز هویت در ستون چپ */}
                 <div className="lg:col-span-6">
                   <OtpAuthCard
                     title="ورود برای ارسال عکس یلدایی"
-                    subtitle="نام نمایشی و شماره موبایلت را وارد کن تا استودیوی ارسال عکس برایت باز شود."
+                    subtitle="وارد حساب کاربریت شو یا ثبت‌نام کن تا استودیوی ارسال عکس برایت باز شود."
                     onVerified={(u) => {
                       setUser(u);
                       loadAll();
@@ -894,7 +862,7 @@ export default function PhotoContestPage() {
               </div>
             ) : (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                {/* فرم مدرن ارسال عکس (ستون راست — ۷ ستون) */}
+                {/* ستون راست — ۷ ستون */}
                 <div
                   className="lg:col-span-7 rounded-[26px] border p-6 sm:p-7"
                   style={{
@@ -915,16 +883,17 @@ export default function PhotoContestPage() {
                         className="w-5 h-5"
                         style={{ color: "var(--ph-pomegranate)" }}
                       />
-                      ارسال عکس جدید
+                      {approvedSubmission
+                        ? "وضعیت شرکت در قرعه‌کشی"
+                        : pendingSubmission
+                        ? "در انتظار بررسی"
+                        : "ارسال عکس جدید"}
                     </h2>
                     <span
                       className="text-xs font-medium"
                       style={{ color: "var(--ph-meta)" }}
                     >
-                      عکاس:{" "}
-                      <strong style={{ color: "var(--ph-title)" }}>
-                        {user.displayName}
-                      </strong>
+                      عکاس: <strong style={{ color: "var(--ph-title)" }}>{user.displayName}</strong>
                     </span>
                   </div>
 
@@ -939,8 +908,126 @@ export default function PhotoContestPage() {
                     >
                       مهلت ارسال عکس جدید در این دوره به پایان رسیده است.
                     </div>
+                  ) : approvedSubmission ? (
+                    /* حالت تأییدشده: فرم بسته است و پیام انتظار تا روز قرعه‌کشی نمایش داده می‌شود */
+                    <div
+                      className="rounded-2xl border p-6 sm:p-7 text-center space-y-5"
+                      style={{
+                        backgroundColor: "var(--ph-card)",
+                        borderColor: "var(--ph-border-strong)",
+                      }}
+                    >
+                      <div
+                        className="mx-auto w-14 h-14 rounded-2xl flex items-center justify-center"
+                        style={{
+                          backgroundColor: "var(--ph-ok-bg)",
+                          color: "var(--ph-ok-text)",
+                        }}
+                      >
+                        <CheckCircle2 className="w-8 h-8" />
+                      </div>
+
+                      <div className="space-y-2">
+                        <h3
+                          className="text-lg sm:text-xl font-extrabold"
+                          style={{ color: "var(--ph-title)" }}
+                        >
+                          عکس یلدایی تو تأیید و در گالری منتشر شد!
+                        </h3>
+                        <p
+                          className="text-sm leading-8 max-w-md mx-auto"
+                          style={{ color: "var(--ph-subtitle)" }}
+                        >
+                          نام تو با موفقیت وارد فهرست نهایی قرعه‌کشی یلدای وُنار شده است و دیگر نیازی به ارسال عکس جدید نیست. فقط کافی است تا{" "}
+                          <strong style={{ color: "var(--ph-title)" }}>روز قرعه‌کشی</strong>{" "}
+                          منتظر بمانی؛ اگر برنده شوی، خبر خوشش را از طریق ایمیل به تو اطلاع می‌دهیم.
+                        </p>
+                      </div>
+
+                      <div
+                        className="mx-auto max-w-xs rounded-2xl overflow-hidden border"
+                        style={{ borderColor: "var(--ph-border)" }}
+                      >
+                        <img
+                          src={approvedSubmission.imageUrl}
+                          alt={approvedSubmission.title || "عکس تأییدشده شما"}
+                          className="w-full h-44 object-cover"
+                        />
+                        {approvedSubmission.title && (
+                          <p
+                            className="py-2.5 px-3 text-xs font-bold truncate"
+                            style={{ color: "var(--ph-title)" }}
+                          >
+                            {approvedSubmission.title}
+                          </p>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("gallery")}
+                        className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-l from-[#7C2233] to-[#5E1624] text-[#FFF8EC] text-sm font-bold shadow-md cursor-pointer"
+                      >
+                        <Images className="w-4 h-4" />
+                        <span>مشاهده عکس در گالری</span>
+                      </button>
+                    </div>
+                  ) : pendingSubmission ? (
+                    /* حالت در صف بررسی: فرم بسته است تا نتیجه بررسی مشخص شود */
+                    <div
+                      className="rounded-2xl border p-6 sm:p-7 text-center space-y-4"
+                      style={{
+                        backgroundColor: "var(--ph-card)",
+                        borderColor: "var(--ph-border-strong)",
+                      }}
+                    >
+                      <div
+                        className="mx-auto w-14 h-14 rounded-2xl flex items-center justify-center"
+                        style={{
+                          backgroundColor: "var(--ph-wait-bg)",
+                          color: "var(--ph-wait-text)",
+                        }}
+                      >
+                        <Clock className="w-8 h-8" />
+                      </div>
+                      <div className="space-y-2">
+                        <h3
+                          className="text-lg font-extrabold"
+                          style={{ color: "var(--ph-title)" }}
+                        >
+                          عکست ثبت شده و در صف بررسی است
+                        </h3>
+                        <p
+                          className="text-sm leading-8 max-w-md mx-auto"
+                          style={{ color: "var(--ph-subtitle)" }}
+                        >
+                          به‌محض تأیید، عکست در گالری عمومی منتشر می‌شود و وارد قرعه‌کشی می‌شوی. اگر به هر دلیلی تأیید نشود، همین‌جا امکان ارسال عکس جدید برایت باز خواهد شد.
+                        </p>
+                      </div>
+                    </div>
                   ) : (
+                    /* حالت عادی یا پس از رد شدن عکس قبلی: فرم ارسال باز است */
                     <form onSubmit={handleUpload} className="space-y-5">
+                      {lastRejectedSubmission && (
+                        <div
+                          className="rounded-2xl px-4 py-3.5 text-xs sm:text-sm leading-7 border space-y-1"
+                          style={{
+                            backgroundColor: "var(--ph-err-bg)",
+                            color: "var(--ph-err-text)",
+                            borderColor: "var(--ph-err-text)",
+                          }}
+                        >
+                          <p className="font-bold">
+                            عکس قبلی تو تأیید نشد، اما می‌توانی همین حالا یک عکس یلدایی جدید ارسال کنی.
+                          </p>
+                          {lastRejectedSubmission.rejectionReason && (
+                            <p>
+                              دلیل عدم تأیید: {lastRejectedSubmission.rejectionReason}
+                            </p>
+                          )}
+                        </div>
+                      )}
+
                       {msg && (
                         <div
                           className="rounded-2xl px-4 py-3.5 text-sm font-medium border"
@@ -1147,9 +1234,7 @@ export default function PhotoContestPage() {
                           className="mt-1 h-4 w-4 accent-[#641E2B] shrink-0"
                         />
                         <span className="leading-6">
-                          قوانین را خوانده‌ام و رضایت دارم این عکس پس از تأیید
-                          در گالری عمومی وُنار نمایش داده شود. می‌دانم شماره
-                          تماسم محرمانه می‌ماند و منتشر نخواهد شد.
+                          قوانین را خوانده‌ام و رضایت دارم این عکس پس از تأیید در گالری عمومی وُنار نمایش داده شود.
                         </span>
                       </label>
 
@@ -1160,9 +1245,7 @@ export default function PhotoContestPage() {
                       >
                         <Upload className="w-4 h-4" />
                         <span>
-                          {uploading
-                            ? "در حال ارسال تصویر..."
-                            : "ثبت و ارسال عکس یلدایی"}
+                          {uploading ? "در حال ارسال تصویر..." : "ثبت و ارسال عکس یلدایی"}
                         </span>
                       </button>
                     </form>
@@ -1212,8 +1295,7 @@ export default function PhotoContestPage() {
                         هنوز عکسی ارسال نکرده‌ای
                       </p>
                       <p className="text-xs leading-6">
-                        بعد از ارسال، وضعیت بررسی و تأیید عکس‌هایت اینجا نمایش
-                        داده می‌شود.
+                        بعد از ارسال، وضعیت بررسی و تأیید عکس‌هایت اینجا نمایش داده می‌شود.
                       </p>
                     </div>
                   ) : (
@@ -1275,7 +1357,6 @@ export default function PhotoContestPage() {
             }}
             onClick={(e) => e.stopPropagation()}
           >
-            {/* هدر Lightbox */}
             <div
               className="flex items-center justify-between px-5 py-3.5 border-b"
               style={{ borderColor: "var(--ph-border)" }}
@@ -1311,7 +1392,6 @@ export default function PhotoContestPage() {
               </button>
             </div>
 
-            {/* تصویر + دکمه‌های بعدی و قبلی */}
             <div className="relative bg-black/90 flex items-center justify-center min-h-[300px] max-h-[68vh]">
               <img
                 src={activeLightboxItem.imageUrl}
@@ -1327,7 +1407,7 @@ export default function PhotoContestPage() {
                     onClick={() =>
                       setLightboxIndex(
                         (lightboxIndex - 1 + filteredGallery.length) %
-                          filteredGallery.length,
+                          filteredGallery.length
                       )
                     }
                     className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/55 hover:bg-black/80 text-white flex items-center justify-center transition cursor-pointer"
@@ -1339,7 +1419,7 @@ export default function PhotoContestPage() {
                     aria-label="عکس بعدی"
                     onClick={() =>
                       setLightboxIndex(
-                        (lightboxIndex + 1) % filteredGallery.length,
+                        (lightboxIndex + 1) % filteredGallery.length
                       )
                     }
                     className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/55 hover:bg-black/80 text-white flex items-center justify-center transition cursor-pointer"
@@ -1350,7 +1430,6 @@ export default function PhotoContestPage() {
               )}
             </div>
 
-            {/* کپشن زیر عکس */}
             {activeLightboxItem.caption && (
               <div
                 className="px-6 py-4 border-t"
