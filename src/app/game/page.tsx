@@ -62,7 +62,11 @@ interface RoomState {
   roundEndsAt: number | null;
   stoppedByName: string | null;
   players: Player[];
-  roundHistory?: Array<{ roundNumber: number; letter: string; scores: Record<string, number> }>;
+  roundHistory?: Array<{
+    roundNumber: number;
+    letter: string;
+    scores: Record<string, number>;
+  }>;
   finalStandings?: FinalStanding[] | null;
   lastRoundResult: {
     roundNumber: number;
@@ -126,7 +130,9 @@ export default function GamePage() {
   useEffect(() => {
     fetch("/api/auth/me", { cache: "no-store" })
       .then((r) => (r.ok ? r.json().catch(() => ({})) : {}))
-      .then((d) => setUser(d.user || null))
+      .then((d: { user?: { userId: string; displayName: string } | null }) =>
+        setUser(d.user || null)
+      )
       .finally(() => setAuthLoading(false));
   }, []);
 
@@ -140,7 +146,11 @@ export default function GamePage() {
     s.on("disconnect", () => setConnected(false));
     s.on("room:state", (state: RoomState) => {
       setRoom((prev) => {
-        if (!prev || prev.currentRound !== state.currentRound || prev.status !== state.status) {
+        if (
+          !prev ||
+          prev.currentRound !== state.currentRound ||
+          prev.status !== state.status
+        ) {
           if (state.status === "PLAYING" && prev?.status !== "PLAYING") {
             setAnswers({});
           }
@@ -162,7 +172,10 @@ export default function GamePage() {
   useEffect(() => {
     if (!room || room.status !== "PICKING_LETTER" || !room.letterPickEndsAt) return;
     const tick = () => {
-      const rem = Math.max(0, Math.ceil((room.letterPickEndsAt! - Date.now()) / 1000));
+      const rem = Math.max(
+        0,
+        Math.ceil((room.letterPickEndsAt! - Date.now()) / 1000)
+      );
       setPickSecondsLeft(rem);
     };
     tick();
@@ -192,7 +205,9 @@ export default function GamePage() {
   }, [answers, room]);
 
   const isHost = Boolean(room && playerId && room.hostPlayerId === playerId);
-  const isMyTurnToPick = Boolean(room && playerId && room.letterPickerId === playerId);
+  const isMyTurnToPick = Boolean(
+    room && playerId && room.letterPickerId === playerId
+  );
 
   function createRoom(e: React.FormEvent) {
     e.preventDefault();
@@ -201,7 +216,12 @@ export default function GamePage() {
     socketRef.current?.emit(
       "room:create",
       { displayName: user.displayName, totalRounds, roundDurationSec },
-      (res: { ok?: boolean; error?: string; playerId?: string; room?: RoomState }) => {
+      (res: {
+        ok?: boolean;
+        error?: string;
+        playerId?: string;
+        room?: RoomState;
+      }) => {
         if (res.error) setError(res.error);
         else if (res.room) {
           setPlayerId(res.playerId || null);
@@ -218,7 +238,12 @@ export default function GamePage() {
     socketRef.current?.emit(
       "room:join",
       { displayName: user.displayName, code: joinCode.trim().toUpperCase() },
-      (res: { ok?: boolean; error?: string; playerId?: string; room?: RoomState }) => {
+      (res: {
+        ok?: boolean;
+        error?: string;
+        playerId?: string;
+        room?: RoomState;
+      }) => {
         if (res.error) setError(res.error);
         else if (res.room) {
           setPlayerId(res.playerId || null);
@@ -236,19 +261,31 @@ export default function GamePage() {
   }
 
   function pickLetter(letter: string) {
-    socketRef.current?.emit("game:pick-letter", { letter }, (res: { error?: string }) => {
-      if (res?.error) setError(res.error);
-    });
+    socketRef.current?.emit(
+      "game:pick-letter",
+      { letter },
+      (res: { error?: string }) => {
+        if (res?.error) setError(res.error);
+      }
+    );
   }
 
   function stopRoundForAll(e: React.FormEvent) {
     e.preventDefault();
-    socketRef.current?.emit("game:submit", { answers }, (res: { error?: string }) => {
-      if (res?.error) setError(res.error);
-    });
+    socketRef.current?.emit(
+      "game:submit",
+      { answers },
+      (res: { error?: string }) => {
+        if (res?.error) setError(res.error);
+      }
+    );
   }
 
-  function setManualScore(targetPlayerId: string, category: string, score: number) {
+  function setManualScore(
+    targetPlayerId: string,
+    category: string,
+    score: number
+  ) {
     socketRef.current?.emit(
       "game:set-score",
       { targetPlayerId, category, score },
@@ -455,7 +492,10 @@ export default function GamePage() {
         )}
 
         {authLoading ? (
-          <div className="py-12 text-center text-sm" style={{ color: "var(--gm-meta)" }}>
+          <div
+            className="py-12 text-center text-sm"
+            style={{ color: "var(--gm-meta)" }}
+          >
             در حال آماده‌سازی میز بازی...
           </div>
         ) : !user ? (
@@ -655,7 +695,10 @@ export default function GamePage() {
                   }}
                 >
                   {copiedCode ? (
-                    <Check className="h-4 w-4" style={{ color: "var(--gm-ok-text)" }} />
+                    <Check
+                      className="h-4 w-4"
+                      style={{ color: "var(--gm-ok-text)" }}
+                    />
                   ) : (
                     <Copy className="h-4 w-4" />
                   )}
@@ -715,7 +758,10 @@ export default function GamePage() {
                       p.isOnline ? "bg-emerald-500" : "bg-gray-400"
                     }`}
                   />
-                  <span className="font-bold" style={{ color: "var(--gm-ink)" }}>
+                  <span
+                    className="font-bold"
+                    style={{ color: "var(--gm-ink)" }}
+                  >
                     {p.displayName}
                   </span>
                   {p.isHost && <Crown className="w-3.5 h-3.5 text-[#D5AD68]" />}
@@ -732,7 +778,7 @@ export default function GamePage() {
               ))}
             </div>
 
-            {/* ================= ۱. لابی انتظار (با آیکون دو آدم کنار هم) ================= */}
+            {/* ================= ۱. لابی انتظار ================= */}
             {room.status === "WAITING" && (
               <div
                 className="rounded-3xl border p-8 sm:p-10 text-center space-y-5"
@@ -781,21 +827,26 @@ export default function GamePage() {
                   <button
                     type="button"
                     onClick={startGame}
-                    disabled={room.players.filter((p) => p.isOnline).length < 2}
+                    disabled={
+                      room.players.filter((p) => p.isOnline).length < 2
+                    }
                     className="inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-xl bg-gradient-to-l from-[#7C2233] to-[#5E1624] text-[#FFF8EC] font-bold text-sm shadow-md disabled:opacity-50 cursor-pointer"
                   >
                     <Play className="h-4 w-4" />
                     <span>شروع بازی</span>
                   </button>
                 ) : (
-                  <p className="text-xs font-bold" style={{ color: "var(--gm-pomegranate)" }}>
+                  <p
+                    className="text-xs font-bold"
+                    style={{ color: "var(--gm-pomegranate)" }}
+                  >
                     منتظر شروع بازی توسط میزبان اتاق هستیم...
                   </p>
                 )}
               </div>
             )}
 
-            {/* ================= ۲. مرحله انتخاب حرف نوبتی (۴ حرف تصادفی با مهلت ۱۰ ثانیه) ================= */}
+            {/* ================= ۲. مرحله انتخاب حرف نوبتی ================= */}
             {room.status === "PICKING_LETTER" && (
               <div
                 className="rounded-3xl border p-8 sm:p-10 text-center space-y-6"
@@ -828,7 +879,10 @@ export default function GamePage() {
                       ? "نوبت توست! یکی از این ۴ حرف را انتخاب کن"
                       : `نوبت «${room.letterPickerName}» برای انتخاب حرف این دور است...`}
                   </h2>
-                  <p className="text-xs sm:text-sm" style={{ color: "var(--gm-subtitle)" }}>
+                  <p
+                    className="text-xs sm:text-sm"
+                    style={{ color: "var(--gm-subtitle)" }}
+                  >
                     {isMyTurnToPick
                       ? "اگر ظرف ۱۰ ثانیه انتخاب نکنی، سایت خودش یکی از این ۴ حرف را تصادفی انتخاب می‌کند."
                       : "لطفاً چند لحظه صبر کن؛ به‌محض انتخاب حرف، دور برای همه هم‌زمان شروع می‌شود."}
@@ -869,7 +923,7 @@ export default function GamePage() {
               </div>
             )}
 
-            {/* ================= ۳. حین بازی (اولین نفر پایان را بزند برای همه تمام می‌شود) ================= */}
+            {/* ================= ۳. حین بازی ================= */}
             {room.status === "PLAYING" && (
               <form
                 onSubmit={stopRoundForAll}
@@ -895,7 +949,10 @@ export default function GamePage() {
                       >
                         حرف این دور: «{room.currentLetter}»
                       </h2>
-                      <p className="text-xs sm:text-sm mt-1" style={{ color: "var(--gm-meta)" }}>
+                      <p
+                        className="text-xs sm:text-sm mt-1"
+                        style={{ color: "var(--gm-meta)" }}
+                      >
                         هر کس زودتر تمام کند و «پایان دور» را بزند، بازی برای همه متوقف می‌شود!
                       </p>
                     </div>
@@ -957,293 +1014,305 @@ export default function GamePage() {
               </form>
             )}
 
-            {/* ================= ۴. امتیازدهی دستی (۰ / ۵ / ۱۰ / ۲۰) یا پایان بازی ================= */}
-            {room.status === "SCORING" &&
-              room.lastRoundResult && (
-                <div
-                  className="rounded-3xl border p-6 space-y-6"
-                  style={{
-                    backgroundColor: "var(--gm-surface)",
-                    borderColor: "var(--gm-border-strong)",
-                    boxShadow: "var(--gm-shadow)",
-                  }}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
+            {/* ================= ۴. امتیازدهی دستی (۰ / ۵ / ۱۰ / ۲۰) ================= */}
+            {room.status === "SCORING" && room.lastRoundResult && (
+              <div
+                className="rounded-3xl border p-6 space-y-6"
+                style={{
+                  backgroundColor: "var(--gm-surface)",
+                  borderColor: "var(--gm-border-strong)",
+                  boxShadow: "var(--gm-shadow)",
+                }}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2
+                      className="text-xl font-extrabold flex items-center gap-2"
+                      style={{ color: "var(--gm-title)" }}
+                    >
+                      <Trophy className="h-5 w-5 text-[#D5AD68]" />
+                      {`امتیازدهی دستی دور ${toPersianDigits(
+                        room.lastRoundResult.roundNumber
+                      )} (حرف «${room.lastRoundResult.letter}»)`}
+                    </h2>
+                    <p
+                      className="text-xs mt-1"
+                      style={{ color: "var(--gm-meta)" }}
+                    >
+                      {room.stoppedByName
+                        ? `توقف دور توسط ${room.stoppedByName} • `
+                        : ""}
+                      برای هر خانه امتیاز مناسب (۰، ۵، ۱۰ یا ۲۰) را انتخاب کنید.
+                    </p>
+                  </div>
+
+                  {isHost && (
+                    <button
+                      type="button"
+                      onClick={nextRound}
+                      className="px-5 py-2.5 rounded-xl bg-gradient-to-l from-[#7C2233] to-[#5E1624] text-[#FFF8EC] text-xs font-bold shadow cursor-pointer"
+                    >
+                      {room.currentRound >= room.totalRounds
+                        ? "ثبت امتیازات و نمایش برنده نهایی"
+                        : "ثبت امتیازات و نوبت نفر بعدی"}
+                    </button>
+                  )}
+                </div>
+
+                <div className="space-y-4">
+                  {room.lastRoundResult.results.map((r) => (
+                    <div
+                      key={r.playerId}
+                      className="rounded-2xl border p-4 sm:p-5 space-y-4"
+                      style={{
+                        backgroundColor: "var(--gm-card)",
+                        borderColor: "var(--gm-border)",
+                      }}
+                    >
+                      <div
+                        className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b"
+                        style={{ borderColor: "var(--gm-border)" }}
+                      >
+                        <span
+                          className="text-base font-extrabold"
+                          style={{ color: "var(--gm-title)" }}
+                        >
+                          {r.displayName}
+                        </span>
+
+                        <div className="flex items-center gap-3 text-xs">
+                          <span style={{ color: "var(--gm-meta)" }}>
+                            امتیاز این دور:{" "}
+                            <strong style={{ color: "var(--gm-pomegranate)" }}>
+                              +{toPersianDigits(r.roundScore)}
+                            </strong>
+                          </span>
+                          <span
+                            className="px-3 py-1 rounded-xl font-extrabold"
+                            style={{
+                              backgroundColor: "var(--gm-accent-soft)",
+                              color: "var(--gm-title)",
+                            }}
+                          >
+                            مجموع: {toPersianDigits(r.totalScore)}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                        {room.categories.map((cat) => {
+                          const d = r.details[cat] || { text: "", score: 0 };
+                          return (
+                            <div
+                              key={cat}
+                              className="rounded-xl border p-3 space-y-2"
+                              style={{
+                                backgroundColor: "var(--gm-surface-alt)",
+                                borderColor: "var(--gm-border)",
+                              }}
+                            >
+                              <div className="flex items-center justify-between text-[11px]">
+                                <span style={{ color: "var(--gm-meta)" }}>
+                                  {cat}
+                                </span>
+                                <strong style={{ color: "var(--gm-title)" }}>
+                                  {toPersianDigits(d.score)} امتیاز
+                                </strong>
+                              </div>
+
+                              <p
+                                className="text-sm font-bold truncate"
+                                style={{ color: "var(--gm-ink)" }}
+                              >
+                                {d.text || "— (خالی)"}
+                              </p>
+
+                              <div className="grid grid-cols-4 gap-1 pt-1">
+                                {SCORE_OPTIONS.map((opt) => {
+                                  const selected = d.score === opt;
+                                  return (
+                                    <button
+                                      key={opt}
+                                      type="button"
+                                      onClick={() =>
+                                        setManualScore(r.playerId, cat, opt)
+                                      }
+                                      className="py-1 rounded-lg text-xs font-extrabold border transition-all cursor-pointer"
+                                      style={
+                                        selected
+                                          ? {
+                                              backgroundColor: "#641E2B",
+                                              borderColor: "#D5AD68",
+                                              color: "#FFF8EC",
+                                            }
+                                          : {
+                                              backgroundColor: "var(--gm-card)",
+                                              borderColor: "var(--gm-border)",
+                                              color: "var(--gm-subtitle)",
+                                            }
+                                      }
+                                    >
+                                      {toPersianDigits(opt)}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* ================= ۵. پایان بازی: جمع کل امتیاز تمام دورها و برنده نهایی ================= */}
+            {room.status === "FINISHED" &&
+              room.finalStandings &&
+              room.finalStandings.length > 0 &&
+              (() => {
+                const topScore = room.finalStandings[0].totalScore;
+                const winners = room.finalStandings.filter(
+                  (s) => s.totalScore === topScore
+                );
+                const roundsHeader = room.finalStandings[0].roundScores;
+
+                return (
+                  <div
+                    className="rounded-3xl border p-6 sm:p-7 space-y-6"
+                    style={{
+                      backgroundColor: "var(--gm-surface)",
+                      borderColor: "#D5AD68",
+                      boxShadow: "var(--gm-shadow)",
+                    }}
+                  >
+                    <div
+                      className="rounded-2xl border p-6 text-center space-y-3"
+                      style={{
+                        backgroundColor: "var(--gm-card)",
+                        borderColor: "var(--gm-border-strong)",
+                      }}
+                    >
+                      <div className="mx-auto w-14 h-14 rounded-2xl bg-gradient-to-br from-[#D5AD68] to-[#A87A35] text-white flex items-center justify-center shadow-md">
+                        <Trophy className="w-8 h-8" />
+                      </div>
+                      <p
+                        className="text-xs font-bold"
+                        style={{ color: "var(--gm-pomegranate)" }}
+                      >
+                        پایان {toPersianDigits(room.totalRounds)} دور بازی • برنده نهایی
+                      </p>
                       <h2
-                        className="text-xl font-extrabold flex items-center gap-2"
+                        className="text-2xl sm:text-3xl font-extrabold"
                         style={{ color: "var(--gm-title)" }}
                       >
-                        <Trophy className="h-5 w-5 text-[#D5AD68]" />
-                        {room.status === "FINISHED"
-                          ? "پایان بازی و جدول نهایی!"
-                          : `امتیازدهی دستی دور ${toPersianDigits(
-                              room.lastRoundResult.roundNumber
-                            )} (حرف «${room.lastRoundResult.letter}»)`}
+                        {winners.length > 1
+                          ? `تساوی قهرمانان: ${winners
+                              .map((w) => w.displayName)
+                              .join(" و ")}`
+                          : `قهرمان بازی: ${winners[0].displayName}`}
                       </h2>
-                      {room.status === "SCORING" && (
-                        <p className="text-xs mt-1" style={{ color: "var(--gm-meta)" }}>
-                          {room.stoppedByName
-                            ? `توقف دور توسط ${room.stoppedByName} • `
-                            : ""}
-                          برای هر خانه امتیاز مناسب (۰، ۵، ۱۰ یا ۲۰) را انتخاب کنید.
-                        </p>
+                      <p
+                        className="text-sm font-bold"
+                        style={{ color: "var(--gm-meta)" }}
+                      >
+                        با مجموع کل{" "}
+                        <strong style={{ color: "var(--gm-title)" }}>
+                          {toPersianDigits(topScore)} امتیاز
+                        </strong>{" "}
+                        از جمع تمام {toPersianDigits(roundsHeader.length)} دور
+                      </p>
+
+                      {isHost && (
+                        <div className="pt-2">
+                          <button
+                            type="button"
+                            onClick={restartGame}
+                            className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-gradient-to-l from-[#315C48] to-[#234435] text-[#FFF8EC] text-xs font-bold shadow cursor-pointer"
+                          >
+                            <RotateCcw className="h-4 w-4" />
+                            <span>شروع یک دست جدید در همین اتاق</span>
+                          </button>
+                        </div>
                       )}
                     </div>
 
-                    {isHost && room.status === "SCORING" && (
-                      <button
-                        type="button"
-                        onClick={nextRound}
-                        className="px-5 py-2.5 rounded-xl bg-gradient-to-l from-[#7C2233] to-[#5E1624] text-[#FFF8EC] text-xs font-bold shadow cursor-pointer"
-                      >
-                        {room.currentRound >= room.totalRounds
-                          ? "ثبت امتیازات و نمایش برنده نهایی"
-                          : "ثبت امتیازات و نوبت نفر بعدی"}
-                      </button>
-                    )}
-                    {isHost && room.status === "FINISHED" && (
-                      <button
-                        type="button"
-                        onClick={restartGame}
-                        className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-l from-[#315C48] to-[#234435] text-[#FFF8EC] text-xs font-bold shadow cursor-pointer"
-                      >
-                        <RotateCcw className="h-4 w-4" />
-                        <span>بازی مجدد در همین اتاق</span>
-                      </button>
-                    )}
-                  </div>
-
-                  {/* کارت‌های امتیازدهی دستی برای هر بازیکن */}
-                  <div className="space-y-4">
-                    {room.lastRoundResult.results.map((r, idx) => (
-                      <div
-                        key={r.playerId}
-                        className="rounded-2xl border p-4 sm:p-5 space-y-4"
-                        style={{
-                          backgroundColor: "var(--gm-card)",
-                          borderColor:
-                            idx === 0 && room.status === "FINISHED"
-                              ? "#D5AD68"
-                              : "var(--gm-border)",
-                        }}
-                      >
-                        <div
-                          className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b"
-                          style={{ borderColor: "var(--gm-border)" }}
-                        >
-                          <div className="flex items-center gap-2">
-                            <span
-                              className="text-base font-extrabold"
-                              style={{ color: "var(--gm-title)" }}
-                            >
-                              {idx === 0 && room.status === "FINISHED" ? "🏆 " : ""}
-                              {r.displayName}
-                            </span>
-                          </div>
-
-                          <div className="flex items-center gap-3 text-xs">
-                            <span style={{ color: "var(--gm-meta)" }}>
-                              امتیاز این دور:{" "}
-                              <strong style={{ color: "var(--gm-pomegranate)" }}>
-                                +{toPersianDigits(r.roundScore)}
-                              </strong>
-                            </span>
-                            <span
-                              className="px-3 py-1 rounded-xl font-extrabold"
-                              style={{
-                                backgroundColor: "var(--gm-accent-soft)",
-                                color: "var(--gm-title)",
-                              }}
-                            >
-                              مجموع: {toPersianDigits(r.totalScore)}
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                          {room.categories.map((cat) => {
-                            const d = r.details[cat] || { text: "", score: 0 };
-                            return (
-                              <div
-                                key={cat}
-                                className="rounded-xl border p-3 space-y-2"
-                                style={{
-                                  backgroundColor: "var(--gm-surface-alt)",
-                                  borderColor: "var(--gm-border)",
-                                }}
-                              >
-                                <div className="flex items-center justify-between text-[11px]">
-                                  <span style={{ color: "var(--gm-meta)" }}>
-                                    {cat}
-                                  </span>
-                                  <strong style={{ color: "var(--gm-title)" }}>
-                                    {toPersianDigits(d.score)} امتیاز
-                                  </strong>
-                                </div>
-
-                                <p
-                                  className="text-sm font-bold truncate"
-                                  style={{ color: "var(--gm-ink)" }}
-                                >
-                                  {d.text || "— (خالی)"}
-                                </p>
-
-                                {room.status === "SCORING" && (
-                                  <div className="grid grid-cols-4 gap-1 pt-1">
-                                    {SCORE_OPTIONS.map((opt) => {
-                                      const selected = d.score === opt;
-                                      return (
-                                        <button
-                                          key={opt}
-                                          type="button"
-                                          onClick={() =>
-                                            setManualScore(r.playerId, cat, opt)
-                                          }
-                                          className="py-1 rounded-lg text-xs font-extrabold border transition-all cursor-pointer"
-                                          style={
-                                            selected
-                                              ? {
-                                                  backgroundColor: "#641E2B",
-                                                  borderColor: "#D5AD68",
-                                                  color: "#FFF8EC",
-                                                }
-                                              : {
-                                                  backgroundColor: "var(--gm-card)",
-                                                  borderColor: "var(--gm-border)",
-                                                  color: "var(--gm-subtitle)",
-                                                }
-                                          }
-                                        >
-                                          {toPersianDigits(opt)}
-                                        </button>
-                                      );
-                                    })}
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-            {/* ================= ۵. پایان بازی: جمع کل امتیاز تمام دورها و برنده نهایی ================= */}
-            {room.status === "FINISHED" && room.finalStandings && room.finalStandings.length > 0 && (() => {
-              const topScore = room.finalStandings[0].totalScore;
-              const winners = room.finalStandings.filter((s) => s.totalScore === topScore);
-              const roundsHeader = room.finalStandings[0].roundScores;
-
-              return (
-                <div
-                  className="rounded-3xl border p-6 sm:p-7 space-y-6"
-                  style={{
-                    backgroundColor: "var(--gm-surface)",
-                    borderColor: "#D5AD68",
-                    boxShadow: "var(--gm-shadow)",
-                  }}
-                >
-                  {/* کارت تبریک برنده نهایی */}
-                  <div
-                    className="rounded-2xl border p-6 text-center space-y-3"
-                    style={{
-                      backgroundColor: "var(--gm-card)",
-                      borderColor: "var(--gm-border-strong)",
-                    }}
-                  >
-                    <div className="mx-auto w-14 h-14 rounded-2xl bg-gradient-to-br from-[#D5AD68] to-[#A87A35] text-white flex items-center justify-center shadow-md">
-                      <Trophy className="w-8 h-8" />
-                    </div>
-                    <p className="text-xs font-bold" style={{ color: "var(--gm-pomegranate)" }}>
-                      پایان {toPersianDigits(room.totalRounds)} دور بازی • برنده نهایی
-                    </p>
-                    <h2 className="text-2xl sm:text-3xl font-extrabold" style={{ color: "var(--gm-title)" }}>
-                      {winners.length > 1
-                        ? `تساوی قهرمانان: ${winners.map((w) => w.displayName).join(" و ")}`
-                        : `قهرمان بازی: ${winners[0].displayName}`}
-                    </h2>
-                    <p className="text-sm font-bold" style={{ color: "var(--gm-meta)" }}>
-                      با مجموع کل{" "}
-                      <strong style={{ color: "var(--gm-title)" }}>
-                        {toPersianDigits(topScore)} امتیاز
-                      </strong>{" "}
-                      از جمع تمام {toPersianDigits(roundsHeader.length)} دور
-                    </p>
-
-                    {isHost && (
-                      <div className="pt-2">
-                        <button
-                          type="button"
-                          onClick={restartGame}
-                          className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-gradient-to-l from-[#315C48] to-[#234435] text-[#FFF8EC] text-xs font-bold shadow cursor-pointer"
-                        >
-                          <RotateCcw className="h-4 w-4" />
-                          <span>شروع یک دست جدید در همین اتاق</span>
-                        </button>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* جدول تجمیعی امتیاز همه دورها */}
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-xs sm:text-sm">
-                      <thead>
-                        <tr
-                          className="border-b"
-                          style={{
-                            borderColor: "var(--gm-border)",
-                            color: "var(--gm-meta)",
-                          }}
-                        >
-                          <th className="py-3 px-2 text-right">رتبه</th>
-                          <th className="py-3 px-2 text-right">بازیکن</th>
-                          {roundsHeader.map((rh) => (
-                            <th key={rh.roundNumber} className="py-3 px-2 text-center whitespace-nowrap">
-                              دور {toPersianDigits(rh.roundNumber)} ({rh.letter})
-                            </th>
-                          ))}
-                          <th className="py-3 px-2 text-left whitespace-nowrap">مجموع کل</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {room.finalStandings.map((st, idx) => (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-xs sm:text-sm">
+                        <thead>
                           <tr
-                            key={st.playerId}
-                            className="border-b last:border-b-0"
+                            className="border-b"
                             style={{
                               borderColor: "var(--gm-border)",
-                              backgroundColor:
-                                st.totalScore === topScore
-                                  ? "var(--gm-accent-soft)"
-                                  : "transparent",
+                              color: "var(--gm-meta)",
                             }}
                           >
-                            <td className="py-3.5 px-2 font-extrabold" style={{ color: "var(--gm-pomegranate)" }}>
-                              {st.totalScore === topScore ? "🏆" : toPersianDigits(idx + 1)}
-                            </td>
-                            <td className="py-3.5 px-2 font-extrabold whitespace-nowrap" style={{ color: "var(--gm-title)" }}>
-                              {st.displayName}
-                            </td>
-                            {st.roundScores.map((rs) => (
-                              <td key={rs.roundNumber} className="py-3.5 px-2 text-center font-semibold" style={{ color: "var(--gm-ink)" }}>
-                                {toPersianDigits(rs.score)}
-                              </td>
+                            <th className="py-3 px-2 text-right">رتبه</th>
+                            <th className="py-3 px-2 text-right">بازیکن</th>
+                            {roundsHeader.map((rh) => (
+                              <th
+                                key={rh.roundNumber}
+                                className="py-3 px-2 text-center whitespace-nowrap"
+                              >
+                                دور {toPersianDigits(rh.roundNumber)} ({rh.letter})
+                              </th>
                             ))}
-                            <td className="py-3.5 px-2 text-left font-extrabold text-base" style={{ color: "var(--gm-title)" }}>
-                              {toPersianDigits(st.totalScore)}
-                            </td>
+                            <th className="py-3 px-2 text-left whitespace-nowrap">
+                              مجموع کل
+                            </th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                        </thead>
+                        <tbody>
+                          {room.finalStandings.map((st, idx) => (
+                            <tr
+                              key={st.playerId}
+                              className="border-b last:border-b-0"
+                              style={{
+                                borderColor: "var(--gm-border)",
+                                backgroundColor:
+                                  st.totalScore === topScore
+                                    ? "var(--gm-accent-soft)"
+                                    : "transparent",
+                              }}
+                            >
+                              <td
+                                className="py-3.5 px-2 font-extrabold"
+                                style={{ color: "var(--gm-pomegranate)" }}
+                              >
+                                {st.totalScore === topScore
+                                  ? "🏆"
+                                  : toPersianDigits(idx + 1)}
+                              </td>
+                              <td
+                                className="py-3.5 px-2 font-extrabold whitespace-nowrap"
+                                style={{ color: "var(--gm-title)" }}
+                              >
+                                {st.displayName}
+                              </td>
+                              {st.roundScores.map((rs) => (
+                                <td
+                                  key={rs.roundNumber}
+                                  className="py-3.5 px-2 text-center font-semibold"
+                                  style={{ color: "var(--gm-ink)" }}
+                                >
+                                  {toPersianDigits(rs.score)}
+                                </td>
+                              ))}
+                              <td
+                                className="py-3.5 px-2 text-left font-extrabold text-base"
+                                style={{ color: "var(--gm-title)" }}
+                              >
+                                {toPersianDigits(st.totalScore)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
-                </div>
-              );
-            })()}
-
+                );
+              })()}
           </div>
         )}
       </div>
