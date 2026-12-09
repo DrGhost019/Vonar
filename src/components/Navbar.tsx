@@ -3,14 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  User,
+import {User,
   LogOut,
   ChevronDown,
   Sun,
   Moon,
   Menu,
   X,
+  ShieldCheck,
 } from "lucide-react";
 
 const NAV_LINKS = [
@@ -28,6 +28,20 @@ const NAV_LINKS = [
 export function Navbar() {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [isSuperAdmin, setIsSuperAdmin] = useState(false);
+  useEffect(() => {
+    let active = true;
+    fetch("/api/auth/me", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (active) setIsSuperAdmin(Boolean(d?.admin?.role === "SUPER_ADMIN"));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [pathname]);
+
   const [isDark, setIsDark] = useState(false);
 
   // وضعیت کاربر واردشده (نام و نام خانوادگی)
@@ -317,6 +331,15 @@ export function Navbar() {
                     <LogOut className="w-4 h-4" />
                     <span>{loggingOut ? "در حال خروج..." : "خروج"}</span>
                   </button>
+              {isSuperAdmin && (
+                <Link
+                  href="/admin"
+                  className="mt-1 flex w-full items-center justify-center gap-2 rounded-xl border-t border-white/10 px-3 py-2 text-xs font-bold text-[#F2CC8B] hover:bg-white/5 transition-colors"
+                >
+                  <ShieldCheck className="h-4 w-4 shrink-0" />
+                  <span>ورود به پنل</span>
+                </Link>
+              )}
                 </div>
               )}
             </div>

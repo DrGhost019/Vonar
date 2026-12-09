@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
-import { HackathonStatus } from "@prisma/client";
+import { HackathonStatus, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/auth";
+import { logAdminAction } from "@/lib/audit";
+import { getClientIp } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +35,7 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ error: "دسترسی غیرمجاز" }, { status: 401 });
   }
 
-  const body = await req.json();
+  const body = await req.json().catch(() => ({}));
   const { id, status, rubricScores, rawScore, multiplier, judgeNote, proposalApproved } = body;
   if (!id) {
     return NextResponse.json({ error: "شناسه شرکت‌کننده مشخص نیست" }, { status: 400 });
@@ -44,28 +46,26 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ error: "مورد یافت نشد" }, { status: 404 });
   }
 
-  const computedFromRubric =
-    rubricScores && typeof rubricScores === "object"
-      ? Object.values(rubricScores as Record<string, unknown>).reduce<number>(
-          (sum, v) => sum + (typeof v === "number" ? v : Number(v) || 0),
-          0
-        )
-      : null;
-  const nextRaw =
-    typeof rawScore === "number"
-      ? rawScore
-      : computedFromRubric !== null
-      ? computedFromRubric
-      : existing.rawScore;
+  const nextRaw = typeof rawScore === "number" ? rawScore : existing.rawScore;
   const nextMult = typeof multiplier === "number" ? multiplier : existing.multiplier;
   const nextFinal =
     typeof nextRaw === "number" ? Number((nextRaw * nextMult).toFixed(2)) : existing.finalScore;
 
+  const nextRubric: Prisma.InputJsonValue | undefined =
+    rubricScores && typeof rubricScores === "object" && !Array.isArray(rubricScores)
+      ? (rubricScores as Prisma.InputJsonValue)
+      : existing.rubricScores !== null
+      ? (existing.rubricScores as Prisma.InputJsonValue)
+      : undefined;
+
+  const nextStatus =
+    status && Object.values(HackathonStatus).includes(status) ? status : existing.status;
+
   const updated = await prisma.hackathonEntry.update({
     where: { id },
     data: {
-      status: status && Object.values(HackathonStatus).includes(status) ? status : existing.status,
-      rubricScores: rubricScores !== undefined ? rubricScores : existing.rubricScores ?? undefined,
+      status: nextStatus,
+      rubricScores: nextRubric,
       rawScore: nextRaw,
       multiplier: nextMult,
       finalScore: nextFinal,
@@ -73,6 +73,15 @@ export async function PATCH(req: Request) {
       proposalApproved:
         typeof proposalApproved === "boolean" ? proposalApproved : existing.proposalApproved,
     },
+  });
+
+  await logAdminAction({
+    adminId: admin.adminId,
+    action: "YALDATON_EVALUATED",
+    targetType: "HackathonEntry",
+    targetId: updated.id,
+    details: { status: nextStatus, finalScore: nextFinal },
+    ipAddress: getClientIp(req),
   });
 
   return NextResponse.json({ ok: true, entry: updated });

@@ -50,7 +50,7 @@ export async function GET(req: Request) {
           }
         : undefined,
       orderBy: { createdAt: "desc" },
-      take: 50,
+      take: 500,
       include: {
         hackathonEntry: true,
         _count: { select: { photoSubmissions: true } },

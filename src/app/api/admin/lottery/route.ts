@@ -9,14 +9,14 @@ export async function POST(req: Request) {
   const admin = await getAdminSession();
   if (!admin) return NextResponse.json({ error: "دسترسی غیرمجاز" }, { status: 401 });
 
-  const body = await req.json();
+  const body = await req.json().catch(() => ({}));
   const action = body?.action;
 
   if (action === "draw_photo_winner") {
     const eligible = await prisma.photoContestEntry.findMany({
       where: { isEligible: true },
       include: {
-        user: { select: { id: true, displayName: true, phone: true } },
+        user: { select: { id: true, displayName: true, username: true, email: true } },
         submission: { select: { id: true, title: true, imageUrl: true } },
       },
     });
@@ -54,31 +54,36 @@ export async function POST(req: Request) {
   }
 
   if (action === "finalize_riddle_winner") {
-    const top = await prisma.riddleScore.findFirst({
-      orderBy: [{ totalPoints: "desc" }, { totalTimeMs: "asc" }, { updatedAt: "asc" }],
-      include: { user: { select: { displayName: true, phone: true } } },
+    const top = await prisma.hackathonEntry.findFirst({
+      where: { finalScore: { not: null } },
+      orderBy: [{ finalScore: "desc" }, { submittedAt: "asc" }],
+      include: { user: { select: { displayName: true, username: true, email: true } } },
     });
 
     if (!top) {
-      return NextResponse.json({ error: "هیچ امتیازی در مسابقه چیستان ثبت نشده است." }, { status: 400 });
+      return NextResponse.json(
+        { error: "هنوز هیچ پروژه‌ای در یلداتون داوری و نمره‌دهی نشده است." },
+        { status: 400 }
+      );
     }
 
     await prisma.$transaction([
-      prisma.riddleScore.updateMany({ data: { isWinner: false } }),
-      prisma.riddleScore.update({ where: { id: top.id }, data: { isWinner: true } }),
-      prisma.contestSetting.upsert({
-        where: { key: "riddle_scores_locked" },
-        update: { value: "true" },
-        create: { key: "riddle_scores_locked", value: "true", label: "قفل شدن جدول امتیازات چیستان" },
+      prisma.hackathonEntry.updateMany({
+        where: { status: "WINNER" },
+        data: { status: "APPROVED" },
+      }),
+      prisma.hackathonEntry.update({
+        where: { id: top.id },
+        data: { status: "WINNER" },
       }),
     ]);
 
     await logAdminAction({
       adminId: admin.adminId,
-      action: "RIDDLE_WINNER_FINALIZED",
-      targetType: "RiddleScore",
+      action: "YALDATON_WINNER_FINALIZED",
+      targetType: "HackathonEntry",
       targetId: top.id,
-      details: { winnerName: top.user.displayName, totalPoints: top.totalPoints },
+      details: { winnerName: top.user.displayName, finalScore: top.finalScore },
       ipAddress: getClientIp(req),
     });
 

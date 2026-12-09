@@ -27,14 +27,15 @@ export async function GET(req: Request) {
             OR: [
               { title: { contains: q, mode: "insensitive" } },
               { user: { displayName: { contains: q, mode: "insensitive" } } },
-              { user: { phone: { contains: q } } },
+              { user: { username: { contains: q, mode: "insensitive" } } },
+              { user: { email: { contains: q, mode: "insensitive" } } },
             ],
           }
         : {}),
     },
     orderBy: { createdAt: "desc" },
     include: {
-      user: { select: { id: true, displayName: true, phone: true } },
+      user: { select: { id: true, displayName: true, username: true, email: true } },
       reviewedBy: { select: { fullName: true } },
     },
   });
