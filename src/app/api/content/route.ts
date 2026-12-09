@@ -16,7 +16,7 @@ export async function GET(req: Request) {
           isActive: true,
           category: { not: PoemCategory.HAFEZ_FORTUNE },
         },
-        orderBy: { createdAt: "desc" },
+        orderBy: [{ likesCount: "desc" }, { createdAt: "desc" }],
       });
       return NextResponse.json({ poems });
     }
@@ -24,7 +24,7 @@ export async function GET(req: Request) {
     if (type === "facts") {
       const facts = await prisma.yaldaFact.findMany({
         where: { isActive: true },
-        orderBy: { createdAt: "desc" },
+        orderBy: [{ likesCount: "desc" }, { createdAt: "asc" }],
       });
       return NextResponse.json({ facts });
     }

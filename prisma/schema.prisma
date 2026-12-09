@@ -264,6 +264,7 @@ model Poem {
   category       PoemCategory
   content        String
   interpretation String?
+  likesCount     Int          @default(0)
   isActive       Boolean      @default(true)
   createdAt      DateTime     @default(now())
 
@@ -277,6 +278,7 @@ model YaldaFact {
   category  FactCategory
   content   String
   answer    String?
+  likesCount Int         @default(0)
   isActive  Boolean      @default(true)
   createdAt DateTime     @default(now())
 

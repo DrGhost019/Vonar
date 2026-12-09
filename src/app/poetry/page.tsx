@@ -8,6 +8,7 @@ import {
   Search,
   Feather,
   Sparkles,
+  Heart,
 } from "lucide-react";
 
 interface PoemItem {
@@ -16,6 +17,7 @@ interface PoemItem {
   poet: string;
   category: string;
   content: string;
+  likesCount?: number;
 }
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -56,13 +58,29 @@ function WholePomegranateIcon({ className = "w-4 h-4" }: { className?: string })
 }
 
 export default function PoetryPage() {
+  const [user, setUser] = useState<{ userId: string } | null>(null);
   const [poems, setPoems] = useState<PoemItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState("ALL");
   const [search, setSearch] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [likedIds, setLikedIds] = useState<string[]>([]);
+  const [likingId, setLikingId] = useState<string | null>(null);
 
   useEffect(() => {
+    try {
+      const saved = localStorage.getItem("vonar_liked_poems");
+      if (saved) setLikedIds(JSON.parse(saved));
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    fetch("/api/auth/me", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json().catch(() => ({})) : {}))
+      .then((d: { user?: { userId: string } | null }) => setUser(d.user || null));
+
     fetch("/api/content?type=poems", { cache: "no-store" })
       .then((r) => (r.ok ? r.json().catch(() => ({})) : {}))
       .then((d: { poems?: PoemItem[] }) => setPoems(d.poems || []))
@@ -89,6 +107,56 @@ export default function PoetryPage() {
       );
     });
   }, [poems, filter, search]);
+
+  async function toggleLike(poemId: string) {
+    if (!user || likingId === poemId) return;
+    const isLiked = likedIds.includes(poemId);
+    const action = isLiked ? "unlike" : "like";
+
+    // آپدیت سریع رابط کاربری
+    const nextLiked = isLiked
+      ? likedIds.filter((id) => id !== poemId)
+      : [...likedIds, poemId];
+    setLikedIds(nextLiked);
+    try {
+      localStorage.setItem("vonar_liked_poems", JSON.stringify(nextLiked));
+    } catch {
+      // ignore
+    }
+
+    setPoems((prev) =>
+      prev.map((item) =>
+        item.id === poemId
+          ? {
+              ...item,
+              likesCount: Math.max(
+                0,
+                (item.likesCount || 0) + (action === "like" ? 1 : -1)
+              ),
+            }
+          : item
+      )
+    );
+
+    setLikingId(poemId);
+    try {
+      const res = await fetch("/api/poems/like", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ poemId, action }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && typeof data.likesCount === "number") {
+        setPoems((prev) =>
+          prev.map((item) =>
+            item.id === poemId ? { ...item, likesCount: data.likesCount } : item
+          )
+        );
+      }
+    } finally {
+      setLikingId(null);
+    }
+  }
 
   async function copyPoem(p: PoemItem) {
     try {
@@ -381,17 +449,56 @@ export default function PoetryPage() {
                   </div>
                 </div>
 
-                {/* فوتر کارت */}
+                {/* فوتر کارت: دکمه قلب لایک + دکمه کپی */}
                 <div
-                  className="pt-3 border-t flex items-center justify-between"
+                  className="pt-3 border-t flex items-center justify-between gap-2"
                   style={{ borderColor: "var(--po-border)" }}
                 >
-                  <span
-                    className="text-[11px]"
-                    style={{ color: "var(--po-meta)" }}
-                  >
-                    ویژه شب چله • وُنار
-                  </span>
+                  <div className="relative group inline-flex">
+                    <button
+                      type="button"
+                      onClick={() => toggleLike(p.id)}
+                      aria-disabled={!user}
+                      aria-label={user ? "پسندیدن شعر" : "برای لایک ابتدا ورود یا ثبت‌نام کنید"}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border text-xs font-bold transition-all ${
+                        user ? "active:scale-95 cursor-pointer" : "opacity-70 cursor-not-allowed"
+                      }`}
+                      style={
+                        user && likedIds.includes(p.id)
+                          ? {
+                              backgroundColor: "rgba(168, 50, 70, 0.14)",
+                              borderColor: "#A83246",
+                              color: "#E11D48",
+                            }
+                          : {
+                              backgroundColor: "var(--po-card)",
+                              borderColor: "var(--po-border)",
+                              color: "var(--po-subtitle)",
+                            }
+                      }
+                    >
+                      <Heart
+                        className={`w-4 h-4 transition-transform ${
+                          user && likedIds.includes(p.id) ? "fill-current scale-110" : ""
+                        }`}
+                      />
+                      <span>{toPersianDigits(p.likesCount || 0)}</span>
+                    </button>
+
+                    {!user && (
+                      <div
+                        role="tooltip"
+                        className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 absolute bottom-full right-0 mb-2 w-max max-w-[230px] rounded-xl border px-3 py-1.5 text-[11px] font-bold shadow-lg z-20"
+                        style={{
+                          backgroundColor: "var(--po-surface)",
+                          borderColor: "var(--po-border-strong)",
+                          color: "var(--po-title)",
+                        }}
+                      >
+                        برای لایک کردن ابتدا ورود / ثبت‌نام کنید
+                      </div>
+                    )}
+                  </div>
 
                   <button
                     type="button"
