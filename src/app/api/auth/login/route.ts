@@ -65,12 +65,10 @@ export async function POST(req: Request) {
     });
 
     if (admin) {
-      const adminAcctCheck = isRateLimited(acctKey, 5);
-      if (!adminAcctCheck.allowed) {
-        return NextResponse.json(
-          { error: "به دلیل تلاش‌های ناموفق متوالی، ورود به این حساب موقتاً محدود شده است." },
-          { status: 429, headers: { "Retry-After": String(adminAcctCheck.retryAfterSec) } }
-        );
+      const adminAcctStatus = isRateLimited(acctKey, 3);
+      if (adminAcctStatus.count >= 3) {
+        const delayMs = Math.min(4000, (adminAcctStatus.count - 2) * 500);
+        await new Promise((r) => setTimeout(r, delayMs));
       }
 
       const validAdminPass = await bcrypt.compare(password, admin.passwordHash);

@@ -71,12 +71,18 @@ export function resetRateLimit(key: string): void {
   store.delete(key);
 }
 
+let warnedTrustProxy = false;
+
 export function getClientIp(req: Request): string {
   if (process.env.TRUST_PROXY === "true") {
     const forwarded = req.headers.get("x-forwarded-for");
     if (forwarded) return forwarded.split(",")[0].trim();
     const realIp = req.headers.get("x-real-ip");
     if (realIp) return realIp.trim();
+  }
+  if (process.env.NODE_ENV === "production" && !warnedTrustProxy) {
+    warnedTrustProxy = true;
+    console.warn("[rate-limit] TRUST_PROXY is not 'true' in production; client IP falls back to 127.0.0.1.");
   }
   return "127.0.0.1";
 }
