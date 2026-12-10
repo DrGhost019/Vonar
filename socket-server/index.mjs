@@ -933,66 +933,123 @@ io.on("connection", (socket) => {
   socket.on("disconnect", () => handleDisconnect(socket));
 });
 
+function scheduleDisconnectDbRetry({ roomId, playerDbId, closeRoom, isHostLeaving, nextHost }) {
+  let attempt = 0;
+  const retry = async () => {
+    attempt += 1;
+    try {
+      await prisma.$transaction(async (tx) => {
+        if (playerDbId) {
+          await tx.gamePlayer.update({
+            where: { id: playerDbId },
+            data: { isOnline: false, ...(isHostLeaving ? { isHost: false } : {}) },
+          });
+        }
+        if (closeRoom && roomId) {
+          await tx.gameRoom.update({ where: { id: roomId }, data: { status: "CLOSED" } });
+        } else if (isHostLeaving && nextHost && roomId) {
+          if (nextHost.dbId) {
+            await tx.gamePlayer.update({ where: { id: nextHost.dbId }, data: { isHost: true } });
+          }
+          await tx.gameRoom.update({
+            where: { id: roomId },
+            data: { hostSocketId: nextHost.id, hostName: nextHost.displayName },
+          });
+        }
+      });
+    } catch (err) {
+      console.error(`handleDisconnect background DB retry #${attempt} failed:`, err);
+      if (attempt < 5) {
+        setTimeout(retry, attempt * 3000).unref();
+      }
+    }
+  };
+  setTimeout(retry, 2000).unref();
+}
+
 async function handleDisconnect(socket) {
   if (socket.data.disconnecting) return;
   socket.data.disconnecting = true;
   try {
     const code = socket.data.roomCode;
     const playerId = socket.data.playerId;
-    socket.data.roomCode = null;
-    socket.data.playerId = null;
-    if (code) {
-      socket.leave(code);
+    if (!code || !playerId || !rooms.has(code)) {
+      socket.data.roomCode = null;
+      socket.data.playerId = null;
+      if (code) socket.leave(code);
+      return;
     }
-    if (!code || !playerId || !rooms.has(code)) return;
 
     const room = rooms.get(code);
     const player = room.players.find((p) => p.id === playerId);
     const remainingOnline = room.players.filter((p) => p.id !== playerId && p.isOnline);
     const isHostLeaving = room.hostPlayerId === playerId;
     const nextHost = remainingOnline[0] || null;
+    const closeRoom = remainingOnline.length === 0;
 
-    if (room.dbId || player?.dbId) {
-      try {
-        await prisma.$transaction(async (tx) => {
-          if (player?.dbId) {
-            await tx.gamePlayer.update({
-              where: { id: player.dbId },
-              data: { isOnline: false, ...(isHostLeaving ? { isHost: false } : {}) },
-            });
-          }
-          if (remainingOnline.length === 0 && room.dbId) {
-            await tx.gameRoom.update({
-              where: { id: room.dbId },
-              data: { status: "CLOSED" },
-            });
-          } else if (isHostLeaving && nextHost && room.dbId) {
-            if (nextHost.dbId) {
+    let dbSynced = !(room.dbId || player?.dbId);
+    if (!dbSynced) {
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        try {
+          await prisma.$transaction(async (tx) => {
+            if (player?.dbId) {
               await tx.gamePlayer.update({
-                where: { id: nextHost.dbId },
-                data: { isHost: true },
+                where: { id: player.dbId },
+                data: { isOnline: false, ...(isHostLeaving ? { isHost: false } : {}) },
               });
             }
-            await tx.gameRoom.update({
-              where: { id: room.dbId },
-              data: { hostSocketId: nextHost.id, hostName: nextHost.displayName },
-            });
+            if (closeRoom && room.dbId) {
+              await tx.gameRoom.update({
+                where: { id: room.dbId },
+                data: { status: "CLOSED" },
+              });
+            } else if (isHostLeaving && nextHost && room.dbId) {
+              if (nextHost.dbId) {
+                await tx.gamePlayer.update({
+                  where: { id: nextHost.dbId },
+                  data: { isHost: true },
+                });
+              }
+              await tx.gameRoom.update({
+                where: { id: room.dbId },
+                data: { hostSocketId: nextHost.id, hostName: nextHost.displayName },
+              });
+            }
+          });
+          dbSynced = true;
+          break;
+        } catch (err) {
+          console.error(`handleDisconnect DB transaction attempt #${attempt} failed:`, err);
+          if (attempt < 3) {
+            await new Promise((r) => setTimeout(r, attempt * 150));
           }
-        });
-      } catch (err) {
-        console.error("handleDisconnect DB transaction error:", err);
-        if (remainingOnline.length === 0) {
-          room.lastActivityAt = 0;
         }
+      }
+    }
+
+    if (!dbSynced) {
+      scheduleDisconnectDbRetry({
+        roomId: room.dbId,
+        playerDbId: player?.dbId || null,
+        closeRoom,
+        isHostLeaving,
+        nextHost,
+      });
+      if (socket.connected) {
+        if (closeRoom) room.lastActivityAt = 0;
         return;
       }
     }
+
+    socket.data.roomCode = null;
+    socket.data.playerId = null;
+    socket.leave(code);
 
     if (player) {
       player.isOnline = false;
     }
 
-    if (remainingOnline.length === 0) {
+    if (closeRoom) {
       clearRoomTimers(room);
       rooms.delete(code);
       return;
