@@ -4,12 +4,9 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getUserSession } from "@/lib/auth";
 import { getTopicByNumber } from "@/lib/yaldaton-data";
+import { getContestSettingsMap } from "@/lib/settings";
 
 export const dynamic = "force-dynamic";
-
-const YALDATON_START = new Date("2026-12-16T00:00:00+03:30");
-const YALDATON_END = new Date("2026-12-23T23:59:00+03:30");
-
 
 const registerSchema = z.object({
   action: z.literal("register"),
@@ -31,6 +28,10 @@ const submitRepoSchema = z.object({
 export async function GET() {
   try {
     const session = await getUserSession();
+    const settings = await getContestSettingsMap();
+    const openAt = settings.yaldaton_start_at || "2026-12-16T00:00:00+03:30";
+    const closeAt = settings.yaldaton_end_at || "2026-12-23T23:59:59+03:30";
+    const isContestActive = settings.yaldaton_contest_active !== "false";
 
     const [totalRegistered, totalSubmitted, showcaseRaw, myEntry] =
       await Promise.all([
@@ -79,6 +80,7 @@ export async function GET() {
       ]);
 
     return NextResponse.json({
+      schedule: { active: isContestActive, startAt: openAt, endAt: closeAt, serverNow: new Date().toISOString() },
       stats: { totalRegistered, totalSubmitted },
       myEntry,
       showcase: showcaseRaw.map((item) => ({
@@ -112,16 +114,25 @@ export async function POST(req: Request) {
       );
     }
 
-    const nowTime = new Date();
-    if (nowTime < YALDATON_START) {
+
+    const settingsMap = await getContestSettingsMap();
+    if (settingsMap.yaldaton_contest_active === "false") {
       return NextResponse.json(
-        { error: "ثبت‌نام یلداتون از ۲۵ آذر ساعت ۰۰:۰۰ (به‌وقت ایران) باز می‌شود و پیش از آن امکان شرکت وجود ندارد." },
+        { error: "هکاتون یلداتون در حال حاضر توسط مدیریت غیرفعال است." },
         { status: 403 }
       );
     }
-    if (nowTime > YALDATON_END) {
+    const openMs = Date.parse(settingsMap.yaldaton_start_at || "2026-12-16T00:00:00+03:30");
+    const closeMs = Date.parse(settingsMap.yaldaton_end_at || "2026-12-23T23:59:59+03:30");
+    if (Date.now() < openMs) {
       return NextResponse.json(
-        { error: "مهلت ثبت‌نام و ارسال پروژه در یلداتون به پایان رسیده است." },
+        { error: "ثبت‌نام یلداتون هنوز باز نشده است." },
+        { status: 403 }
+      );
+    }
+    if (Date.now() > closeMs) {
+      return NextResponse.json(
+        { error: "مهلت ثبت‌نام و ارسال پروژه یلداتون به پایان رسیده است." },
         { status: 403 }
       );
     }

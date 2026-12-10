@@ -1,5 +1,7 @@
 "use client";
 
+import { validatePasswordStrength } from "@/lib/password";
+
 import { Suspense, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -167,6 +169,12 @@ function AuthPageContent() {
     setLoading(true);
     try {
       const birthDateShamsi = `${birthYear}/${birthMonth}/${birthDay}`;
+      const pwErr = validatePasswordStrength(regPassword);
+      if (pwErr) {
+        setError(pwErr);
+        setLoading(false);
+        return;
+      }
       const res = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -525,10 +533,10 @@ function AuthPageContent() {
                       type={showRegPass ? "text" : "password"}
                       dir="ltr"
                       required
-                      minLength={6}
+                      minLength={8}
                       value={regPassword}
                       onChange={(e) => setRegPassword(e.target.value)}
-                      placeholder="حداقل ۶ کاراکتر"
+                      placeholder="حداقل ۸ کاراکتر"
                       className="au-input w-full rounded-xl py-3 pr-10 pl-9 text-sm text-left"
                     />
                     <button
@@ -558,7 +566,7 @@ function AuthPageContent() {
                       type={showRegPass ? "text" : "password"}
                       dir="ltr"
                       required
-                      minLength={6}
+                      minLength={8}
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       placeholder="تکرار رمز"

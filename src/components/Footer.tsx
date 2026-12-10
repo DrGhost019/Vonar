@@ -101,7 +101,12 @@ export function Footer() {
         </div>
 
         <div className="mt-10 border-t border-white/15 pt-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-vonar-cream/70">
-          <p>© ۱۴۰۵ وُنار — طراحی و اجرا توسط vo. تمامی حقوق محفوظ است.</p>
+          <p>© ۱۴۰۵ وُنار — طراحی و اجرا توسط <span dir="ltr" className="inline-block font-bold">vo.</span> تمامی حقوق محفوظ است.</p>
+          <div className="flex items-center gap-3">
+            <Link href="/privacy" className="hover:underline">حریم خصوصی</Link>
+            <span aria-hidden="true">•</span>
+            <Link href="/terms" className="hover:underline">قوانین مسابقات</Link>
+          </div>
           <p>
             شب یلدا بهانه است؛ مهم همین با هم بودن‌ها، خنده‌های از ته‌دل و
             خاطره‌هایی است که تا سال‌ها گرم‌مان می‌کند.

@@ -71,6 +71,8 @@ model User {
   riddleAnswers    RiddleAnswer[]
   riddleScore      RiddleScore?
   hackathonEntry   HackathonEntry?
+  poemLikes        PoemLike[]
+  factLikes        FactLike[]
 
   @@map("users")
 }
@@ -267,6 +269,7 @@ model Poem {
   likesCount     Int          @default(0)
   isActive       Boolean      @default(true)
   createdAt      DateTime     @default(now())
+  likes          PoemLike[]
 
   @@index([category, isActive])
   @@map("poems")
@@ -281,6 +284,7 @@ model YaldaFact {
   likesCount Int         @default(0)
   isActive  Boolean      @default(true)
   createdAt DateTime     @default(now())
+  likes     FactLike[]
 
   @@index([category, isActive])
   @@map("yalda_facts")
@@ -365,4 +369,32 @@ model HackathonEntry {
 
   @@index([status, finalScore(sort: Desc)])
   @@map("hackathon_entries")
+}
+
+model PoemLike {
+  id        String   @id @default(cuid())
+  userId    String
+  poemId    String
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  poem      Poem     @relation(fields: [poemId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, poemId])
+  @@index([poemId])
+  @@map("poem_likes")
+}
+
+model FactLike {
+  id        String    @id @default(cuid())
+  userId    String
+  factId    String
+  createdAt DateTime  @default(now())
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fact      YaldaFact @relation(fields: [factId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, factId])
+  @@index([factId])
+  @@map("fact_likes")
 }

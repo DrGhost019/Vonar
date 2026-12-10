@@ -41,6 +41,9 @@ export async function saveUploadedPhoto(file: File): Promise<{
   mimeType: string;
   fileSize: number;
 }> {
+  if (file.size === 0 || file.size > MAX_BYTES) {
+    throw new Error(`حجم تصویر باید کمتر از ${Math.round(MAX_BYTES / 1024 / 1024)} مگابایت باشد.`);
+  }
   const arrayBuffer = await file.arrayBuffer();
   const buffer = Buffer.from(arrayBuffer);
 

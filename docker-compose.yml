@@ -9,7 +9,7 @@ services:
       POSTGRES_PASSWORD: vonar_secret
       POSTGRES_DB: vonar_db
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - vonar_pgdata:/var/lib/postgresql/data
 

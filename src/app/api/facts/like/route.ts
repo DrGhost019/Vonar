@@ -13,37 +13,59 @@ export async function POST(req: Request) {
     }
 
     const body = await req.json().catch(() => ({}));
-    const factId = typeof body?.factId === "string" ? body.factId.trim() : "";
+    const targetId = typeof body?.factId === "string" ? body.factId.trim() : "";
     const action = body?.action === "unlike" ? "unlike" : "like";
 
-    if (!factId) {
-      return NextResponse.json({ error: "شناسه دانستنی معتبر نیست" }, { status: 400 });
+    if (!targetId) {
+      return NextResponse.json({ error: "شناسه معتبر نیست" }, { status: 400 });
     }
 
-    const existing = await prisma.yaldaFact.findUnique({
-      where: { id: factId },
-      select: { id: true, likesCount: true },
+    const result = await prisma.$transaction(async (tx) => {
+      const existing = await tx.yaldaFact.findUnique({
+        where: { id: targetId },
+        select: { id: true, likesCount: true },
+      });
+      if (!existing) return null;
+
+      if (action === "like") {
+        const created = await tx.factLike.createMany({
+          data: [{ userId: session.userId, factId: targetId }],
+          skipDuplicates: true,
+        });
+        if (created.count > 0) {
+          const updated = await tx.yaldaFact.update({
+            where: { id: targetId },
+            data: { likesCount: { increment: 1 } },
+            select: { likesCount: true },
+          });
+          return { likesCount: updated.likesCount, liked: true };
+        }
+        return { likesCount: existing.likesCount, liked: true };
+      }
+
+      const deleted = await tx.factLike.deleteMany({
+        where: { userId: session.userId, factId: targetId },
+      });
+      if (deleted.count > 0) {
+        await tx.yaldaFact.updateMany({
+          where: { id: targetId, likesCount: { gt: 0 } },
+          data: { likesCount: { decrement: 1 } },
+        });
+      }
+      const latest = await tx.yaldaFact.findUnique({
+        where: { id: targetId },
+        select: { likesCount: true },
+      });
+      return { likesCount: latest?.likesCount ?? 0, liked: false };
     });
 
-    if (!existing) {
+    if (!result) {
       return NextResponse.json({ error: "مورد یافت نشد" }, { status: 404 });
     }
 
-    if (action === "unlike" && existing.likesCount <= 0) {
-      return NextResponse.json({ ok: true, likesCount: 0 });
-    }
-
-    const updated = await prisma.yaldaFact.update({
-      where: { id: factId },
-      data: {
-        likesCount: action === "like" ? { increment: 1 } : { decrement: 1 },
-      },
-      select: { id: true, likesCount: true },
-    });
-
-    return NextResponse.json({ ok: true, likesCount: Math.max(0, updated.likesCount) });
+    return NextResponse.json({ ok: true, ...result });
   } catch (err) {
-    console.error("POST /api/facts/like error:", err);
+    console.error("POST /api/yaldaFact/like error:", err);
     return NextResponse.json({ error: "خطا در ثبت لایک" }, { status: 500 });
   }
 }
