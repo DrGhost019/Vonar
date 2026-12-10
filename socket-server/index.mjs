@@ -895,8 +895,6 @@ setInterval(async () => {
     const cutoff = Date.now() - 45 * 60 * 1000;
     for (const [code, room] of rooms.entries()) {
       if (room.lastActivityAt < cutoff) {
-        clearRoomTimers(room);
-        rooms.delete(code);
         if (room.dbId) {
           try {
             await prisma.gameRoom.update({
@@ -905,8 +903,11 @@ setInterval(async () => {
             });
           } catch (err) {
             console.error("stale room DB close error:", err);
+            continue;
           }
         }
+        clearRoomTimers(room);
+        rooms.delete(code);
       }
     }
   } finally {
