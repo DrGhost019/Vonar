@@ -316,7 +316,13 @@ function enterManualScoring(room, stopperName) {
  */
 async function commitRoundScores(room) {
   if (!room.lastRoundResult) return;
+  if (!room.committedRounds) room.committedRounds = new Set();
+  const roundNum = room.lastRoundResult.roundNumber;
+  if (room.committedRounds.has(roundNum)) return;
+
   const dbAnswerRows = [];
+  const roundScoresMap = {};
+  const projectedTotals = new Map();
 
   for (const res of room.lastRoundResult.results) {
     const player = room.players.find((p) => p.id === res.playerId);
@@ -339,22 +345,41 @@ async function commitRoundScores(room) {
       }
     }
 
-    res.roundScore = roundSum;
-    player.totalScore += roundSum;
-    res.totalScore = player.totalScore;
+    roundScoresMap[res.playerId] = roundSum;
+    const prevSum = room.roundHistory.reduce((s, rh) => s + (rh.scores[player.id] || 0), 0);
+    projectedTotals.set(player.id, prevSum + roundSum);
   }
 
-  const roundScoresMap = {};
-  for (const r of room.lastRoundResult.results) {
-    roundScoresMap[r.playerId] = r.roundScore;
+  // ثبت اتمیک امتیازات در دیتابیس پیش از تغییر وضعیت حافظه
+  if (room.dbId) {
+    await prisma.$transaction(async (tx) => {
+      if (room.currentRoundDbId) {
+        await tx.gameRound.update({
+          where: { id: room.currentRoundDbId },
+          data: { endedAt: new Date() },
+        });
+      }
+      if (dbAnswerRows.length > 0) {
+        await tx.gameAnswer.createMany({ data: dbAnswerRows, skipDuplicates: true });
+      }
+      for (const p of room.players) {
+        if (p.dbId) {
+          await tx.gamePlayer.update({
+            where: { id: p.dbId },
+            data: { totalScore: projectedTotals.get(p.id) ?? p.totalScore },
+          });
+        }
+      }
+    });
   }
+
+  room.committedRounds.add(roundNum);
   room.roundHistory.push({
-    roundNumber: room.lastRoundResult.roundNumber,
+    roundNumber: roundNum,
     letter: room.lastRoundResult.letter,
     scores: roundScoresMap,
   });
 
-  // محاسبه قطعی مجموع امتیاز هر بازیکن از جمع تمام دورهای ثبت‌شده
   for (const player of room.players) {
     player.totalScore = room.roundHistory.reduce(
       (sum, rh) => sum + (rh.scores[player.id] || 0),
@@ -362,6 +387,7 @@ async function commitRoundScores(room) {
     );
   }
   for (const r of room.lastRoundResult.results) {
+    r.roundScore = roundScoresMap[r.playerId] || 0;
     const pl = room.players.find((p) => p.id === r.playerId);
     if (pl) r.totalScore = pl.totalScore;
   }
@@ -378,28 +404,6 @@ async function commitRoundScores(room) {
       })),
     }))
     .sort((a, b) => b.totalScore - a.totalScore);
-
-  try {
-    if (room.currentRoundDbId) {
-      await prisma.gameRound.update({
-        where: { id: room.currentRoundDbId },
-        data: { endedAt: new Date() },
-      });
-    }
-    if (dbAnswerRows.length > 0) {
-      await prisma.gameAnswer.createMany({ data: dbAnswerRows, skipDuplicates: true });
-    }
-    for (const p of room.players) {
-      if (p.dbId) {
-        await prisma.gamePlayer.update({
-          where: { id: p.dbId },
-          data: { totalScore: p.totalScore },
-        });
-      }
-    }
-  } catch (err) {
-    console.error("Error persisting manual scores:", err);
-  }
 }
 
 io.on("connection", (socket) => {
@@ -747,25 +751,35 @@ io.on("connection", (socket) => {
     if (room.hostPlayerId !== socket.data.playerId) {
       return cb?.({ error: "فقط میزبان می‌تواند امتیازها را نهایی کرده و به دور بعدی برود." });
     }
-
-    await commitRoundScores(room);
-
-    if (room.currentRound >= room.totalRounds) {
-      room.status = "FINISHED";
-      if (room.dbId) {
-        try {
-          await prisma.gameRoom.update({ where: { id: room.dbId }, data: { status: "FINISHED" } });
-        } catch (err) {
-          console.error("game:next-round DB finish error:", err);
-        }
-      }
-      broadcastRoom(room);
-      return cb?.({ ok: true });
+    if (room.status !== "SCORING" || !room.lastRoundResult) {
+      return cb?.({ error: "در حال حاضر در مرحله امتیازدهی نیستیم." });
+    }
+    if (room.committingScores) {
+      return cb?.({ error: "در حال ثبت امتیازهای این دور هستیم؛ لطفاً کمی صبر کنید." });
     }
 
-    room.lastActivityAt = Date.now();
-    startLetterPickPhase(room);
-    cb?.({ ok: true });
+    room.committingScores = true;
+    try {
+      await commitRoundScores(room);
+
+      if (room.currentRound >= room.totalRounds) {
+        if (room.dbId) {
+          await prisma.gameRoom.update({ where: { id: room.dbId }, data: { status: "FINISHED" } });
+        }
+        room.status = "FINISHED";
+        broadcastRoom(room);
+        return cb?.({ ok: true });
+      }
+
+      room.lastActivityAt = Date.now();
+      startLetterPickPhase(room);
+      return cb?.({ ok: true });
+    } catch (err) {
+      console.error("game:next-round error:", err);
+      return cb?.({ error: "خطا در ثبت امتیازهای دور در دیتابیس؛ لطفاً دوباره تلاش کنید." });
+    } finally {
+      room.committingScores = false;
+    }
   });
 
   socket.on("game:restart", async (_, cb) => {
@@ -789,6 +803,8 @@ io.on("connection", (socket) => {
     room.roundHistory = [];
     room.finalStandings = null;
     room.usedLetters.clear();
+    if (room.committedRounds) room.committedRounds.clear();
+    room.committingScores = false;
     room.players.forEach((p) => {
       p.totalScore = 0;
     });
@@ -861,19 +877,31 @@ async function handleDisconnect(socket) {
   const player = room.players.find((p) => p.id === playerId);
   if (player) {
     player.isOnline = false;
+    if (player.dbId) {
+      try {
+        await prisma.gamePlayer.update({
+          where: { id: player.dbId },
+          data: { isOnline: false },
+        });
+      } catch (err) {
+        console.error("handleDisconnect GamePlayer offline error:", err);
+      }
+    }
   }
 
   const remainingOnline = room.players.filter((p) => p.isOnline);
   if (remainingOnline.length === 0) {
-    clearRoomTimers(room);
-    rooms.delete(code);
     if (room.dbId) {
       try {
         await prisma.gameRoom.update({ where: { id: room.dbId }, data: { status: "CLOSED" } });
       } catch (err) {
         console.error("handleDisconnect DB close error:", err);
+        room.lastActivityAt = 0;
+        return;
       }
     }
+    clearRoomTimers(room);
+    rooms.delete(code);
     return;
   }
 
