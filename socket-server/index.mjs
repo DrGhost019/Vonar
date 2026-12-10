@@ -472,6 +472,16 @@ io.on("connection", (socket) => {
         console.error("DB room create warning:", err.message);
       }
 
+      if (!socket.connected) {
+        if (dbPlayer?.id) {
+          prisma.gamePlayer.update({ where: { id: dbPlayer.id }, data: { isOnline: false } }).catch(() => {});
+        }
+        if (dbRoom?.id) {
+          prisma.gameRoom.update({ where: { id: dbRoom.id }, data: { status: "CLOSED" } }).catch(() => {});
+        }
+        return cb?.({ error: "اتصال شما پیش از ساخت اتاق قطع شد." });
+      }
+
       const room = {
         code,
         dbId: dbRoom?.id || null,
@@ -581,6 +591,19 @@ io.on("connection", (socket) => {
         }
       } catch (err) {
         console.error("DB player join warning:", err.message);
+      }
+
+      if (
+        !socket.connected ||
+        !rooms.has(code) ||
+        room.status !== "WAITING" ||
+        room.players.some((p) => p.userId === socket.data.userId && p.isOnline) ||
+        room.players.length >= room.maxPlayers
+      ) {
+        if (dbPlayer?.id) {
+          prisma.gamePlayer.update({ where: { id: dbPlayer.id }, data: { isOnline: false } }).catch(() => {});
+        }
+        return cb?.({ error: "اتصال قطع شد یا وضعیت اتاق تغییر کرده است." });
       }
 
       room.players.push({
