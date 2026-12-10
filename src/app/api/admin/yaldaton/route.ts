@@ -114,10 +114,9 @@ export async function PATCH(req: Request) {
   const nextProposalApproved =
     typeof proposalApproved === "boolean" ? proposalApproved : existing.proposalApproved;
 
-  const updated = await prisma.$transaction(async (tx) => {
-    const entry = await tx.hackathonEntry.update({
-      where: { id },
-      data: {
+  try {
+    const updated = await prisma.$transaction(async (tx) => {
+      const updateData = {
         status: nextStatus,
         rawScore: nextRaw,
         multiplier: serverMultiplier,
@@ -125,8 +124,24 @@ export async function PATCH(req: Request) {
         rubricScores: validatedRubric,
         judgeNote: typeof judgeNote === "string" ? judgeNote.trim().slice(0, 1000) : existing.judgeNote,
         proposalApproved: nextProposalApproved,
-      },
-    });
+      };
+
+      let entry;
+      if (admin.role !== "SUPER_ADMIN") {
+        const res = await tx.hackathonEntry.updateMany({
+          where: { id, status: { not: HackathonStatus.WINNER } },
+          data: updateData,
+        });
+        if (res.count === 0) {
+          throw new Error("WINNER_LOCKED");
+        }
+        entry = await tx.hackathonEntry.findUniqueOrThrow({ where: { id } });
+      } else {
+        entry = await tx.hackathonEntry.update({
+          where: { id },
+          data: updateData,
+        });
+      }
 
     await tx.adminActivityLog.create({
       data: {
@@ -155,8 +170,17 @@ export async function PATCH(req: Request) {
       },
     });
 
-    return entry;
-  });
+      return entry;
+    });
 
-  return NextResponse.json({ ok: true, entry: updated });
+    return NextResponse.json({ ok: true, entry: updated });
+  } catch (err) {
+    if (err instanceof Error && err.message === "WINNER_LOCKED") {
+      return NextResponse.json(
+        { error: "ویرایش امتیاز یا وضعیت برنده فقط توسط مدیر ارشد مجاز است." },
+        { status: 403 }
+      );
+    }
+    throw err;
+  }
 }

@@ -393,6 +393,10 @@ async function commitRoundScores(room) {
 
 io.on("connection", (socket) => {
   socket.on("room:create", async (payload, cb) => {
+    if (socket.data.roomTransition) {
+      return cb?.({ error: "درخواست قبلی اتاق در حال پردازش است؛ لطفاً لحظه‌ای صبر کنید." });
+    }
+    socket.data.roomTransition = true;
     try {
       if (socket.data.roomCode && rooms.has(socket.data.roomCode)) {
         return cb?.({ error: "شما هم‌اکنون در اتاق دیگری حضور دارید؛ ابتدا از اتاق فعلی خارج شوید." });
@@ -506,13 +510,20 @@ io.on("connection", (socket) => {
     } catch (err) {
       console.error("room:create error:", err);
       cb?.({ error: "خطا در ایجاد اتاق بازی" });
+    } finally {
+      socket.data.roomTransition = false;
     }
   });
 
   socket.on("room:join", async (payload, cb) => {
+    if (socket.data.roomTransition) {
+      return cb?.({ error: "درخواست قبلی اتاق در حال پردازش است؛ لطفاً لحظه‌ای صبر کنید." });
+    }
+    socket.data.roomTransition = true;
     const rawJoinCode = String(payload?.code || "").trim().toUpperCase();
     const joinLockKey = `${rawJoinCode}:${socket.data.userId}`;
     if (joiningLocks.has(joinLockKey)) {
+      socket.data.roomTransition = false;
       return cb?.({ error: "درخواست ورود شما در حال پردازش است؛ لطفاً لحظه‌ای صبر کنید." });
     }
     joiningLocks.add(joinLockKey);
@@ -582,6 +593,7 @@ io.on("connection", (socket) => {
       cb?.({ error: "خطا در ورود به اتاق" });
     } finally {
       joiningLocks.delete(joinLockKey);
+      socket.data.roomTransition = false;
     }
   });
 
