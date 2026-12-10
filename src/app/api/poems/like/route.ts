@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getUserSession } from "@/lib/auth";
 
@@ -14,52 +13,50 @@ export async function POST(req: Request) {
     }
 
     const body = await req.json().catch(() => ({}));
-    const poemId = typeof body?.poemId === "string" ? body.poemId.trim() : "";
+    const targetId = typeof body?.poemId === "string" ? body.poemId.trim() : "";
     const action = body?.action === "unlike" ? "unlike" : "like";
 
-    if (!poemId) {
-      return NextResponse.json({ error: "شناسه شعر معتبر نیست" }, { status: 400 });
+    if (!targetId) {
+      return NextResponse.json({ error: "شناسه معتبر نیست" }, { status: 400 });
     }
 
     const result = await prisma.$transaction(async (tx) => {
       const existing = await tx.poem.findUnique({
-        where: { id: poemId },
+        where: { id: targetId },
         select: { id: true, likesCount: true },
       });
       if (!existing) return null;
 
       if (action === "like") {
-        try {
-          await tx.poemLike.create({
-            data: { userId: session.userId, poemId },
-          });
-        } catch (e) {
-          if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
-            return { likesCount: existing.likesCount, liked: true };
-          }
-          throw e;
-        }
-        const updated = await tx.poem.update({
-          where: { id: poemId },
-          data: { likesCount: { increment: 1 } },
-          select: { likesCount: true },
+        const created = await tx.poemLike.createMany({
+          data: [{ userId: session.userId, poemId: targetId }],
+          skipDuplicates: true,
         });
-        return { likesCount: updated.likesCount, liked: true };
+        if (created.count > 0) {
+          const updated = await tx.poem.update({
+            where: { id: targetId },
+            data: { likesCount: { increment: 1 } },
+            select: { likesCount: true },
+          });
+          return { likesCount: updated.likesCount, liked: true };
+        }
+        return { likesCount: existing.likesCount, liked: true };
       }
 
       const deleted = await tx.poemLike.deleteMany({
-        where: { userId: session.userId, poemId },
+        where: { userId: session.userId, poemId: targetId },
       });
-      if (deleted.count === 0) {
-        return { likesCount: existing.likesCount, liked: false };
+      if (deleted.count > 0) {
+        await tx.poem.updateMany({
+          where: { id: targetId, likesCount: { gt: 0 } },
+          data: { likesCount: { decrement: 1 } },
+        });
       }
-      const nextCount = Math.max(0, existing.likesCount - 1);
-      const updated = await tx.poem.update({
-        where: { id: poemId },
-        data: { likesCount: nextCount },
+      const latest = await tx.poem.findUnique({
+        where: { id: targetId },
         select: { likesCount: true },
       });
-      return { likesCount: updated.likesCount, liked: false };
+      return { likesCount: latest?.likesCount ?? 0, liked: false };
     });
 
     if (!result) {
@@ -68,7 +65,7 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ ok: true, ...result });
   } catch (err) {
-    console.error("POST /api/poems/like error:", err);
+    console.error("POST /api/poem/like error:", err);
     return NextResponse.json({ error: "خطا در ثبت لایک" }, { status: 500 });
   }
 }

@@ -232,41 +232,57 @@ function startLetterPickPhase(room) {
  * مرحله ۲: شروع رسمی بازی برای همه با حرف انتخاب‌شده
  */
 async function beginPlayingWithLetter(room, letter) {
-  clearRoomTimers(room);
-  room.usedLetters.add(letter);
-  room.currentLetter = letter;
-  room.letterChoices = [];
-  room.letterPickEndsAt = null;
-  room.status = "PLAYING";
-  room.currentAnswers = new Map();
-  room.submittedPlayerIds = new Set();
-  room.stoppedByName = null;
-  room.roundEndsAt = Date.now() + room.roundDurationSec * 1000;
-
+  if (room.startingRound) return;
+  room.startingRound = true;
   try {
     if (room.dbId) {
-      await prisma.gameRoom.update({
-        where: { id: room.dbId },
-        data: { status: "PLAYING", currentRound: room.currentRound },
-      });
-      const dbRound = await prisma.gameRound.create({
-        data: {
-          roomId: room.dbId,
-          roundNumber: room.currentRound,
-          letter,
-        },
+      const dbRound = await prisma.$transaction(async (tx) => {
+        await tx.gameRoom.update({
+          where: { id: room.dbId },
+          data: { status: "PLAYING", currentRound: room.currentRound },
+        });
+        return tx.gameRound.upsert({
+          where: {
+            roomId_roundNumber: {
+              roomId: room.dbId,
+              roundNumber: room.currentRound,
+            },
+          },
+          update: { letter },
+          create: {
+            roomId: room.dbId,
+            roundNumber: room.currentRound,
+            letter,
+          },
+        });
       });
       room.currentRoundDbId = dbRound.id;
     }
+
+    clearRoomTimers(room);
+    room.usedLetters.add(letter);
+    room.currentLetter = letter;
+    room.letterChoices = [];
+    room.letterPickEndsAt = null;
+    room.status = "PLAYING";
+    room.currentAnswers = new Map();
+    room.submittedPlayerIds = new Set();
+    room.stoppedByName = null;
+    room.roundEndsAt = Date.now() + room.roundDurationSec * 1000;
+
+    room.timer = setTimeout(() => {
+      enterManualScoring(room, null);
+    }, room.roundDurationSec * 1000);
+
+    broadcastRoom(room);
   } catch (err) {
     console.error("Error creating round in DB:", err);
+    io.to(room.code).emit("room:notice", {
+      message: "خطا در ثبت شروع دور در دیتابیس؛ لطفاً دوباره تلاش کنید.",
+    });
+  } finally {
+    room.startingRound = false;
   }
-
-  room.timer = setTimeout(() => {
-    enterManualScoring(room, null);
-  }, room.roundDurationSec * 1000);
-
-  broadcastRoom(room);
 }
 
 /**
@@ -573,11 +589,65 @@ io.on("connection", (socket) => {
       if (!room) {
         return cb?.({ error: "اتاقی با این کد پیدا نشد. کد اتاق را دوباره بررسی کنید." });
       }
+      const existingOnline = room.players.find((p) => p.userId === socket.data.userId && p.isOnline);
+      if (existingOnline) {
+        return cb?.({ error: "شما هم‌اکنون در این اتاق حضور دارید." });
+      }
+
+      const offlinePlayer = room.players.find((p) => p.userId === socket.data.userId && !p.isOnline);
+      if (offlinePlayer) {
+        if (offlinePlayer.dbId) {
+          await prisma.gamePlayer.update({
+            where: { id: offlinePlayer.dbId },
+            data: { socketId: socket.id, isOnline: true, displayName },
+          });
+        }
+        if (!socket.connected || !rooms.has(code)) {
+          if (offlinePlayer.dbId) {
+            await prisma.gamePlayer.update({
+              where: { id: offlinePlayer.dbId },
+              data: { isOnline: false },
+            }).catch((e) => console.error("reconnect revert error:", e));
+          }
+          return cb?.({ error: "اتصال قطع شد." });
+        }
+        const oldId = offlinePlayer.id;
+        offlinePlayer.id = socket.id;
+        offlinePlayer.isOnline = true;
+        offlinePlayer.displayName = displayName;
+        if (room.hostPlayerId === oldId) room.hostPlayerId = socket.id;
+        if (room.letterPickerId === oldId) room.letterPickerId = socket.id;
+        if (room.currentAnswers.has(oldId)) {
+          room.currentAnswers.set(socket.id, room.currentAnswers.get(oldId));
+          room.currentAnswers.delete(oldId);
+        }
+        if (room.submittedPlayerIds.has(oldId)) {
+          room.submittedPlayerIds.delete(oldId);
+          room.submittedPlayerIds.add(socket.id);
+        }
+        if (room.lastRoundResult?.results) {
+          for (const r of room.lastRoundResult.results) {
+            if (r.playerId === oldId) r.playerId = socket.id;
+          }
+        }
+        for (const rh of room.roundHistory || []) {
+          if (rh.scores && Object.prototype.hasOwnProperty.call(rh.scores, oldId)) {
+            rh.scores[socket.id] = rh.scores[oldId];
+            delete rh.scores[oldId];
+          }
+        }
+
+        room.lastActivityAt = Date.now();
+        socket.join(code);
+        socket.data.roomCode = code;
+        socket.data.playerId = socket.id;
+        cb?.({ ok: true, playerId: socket.id, room: serializeRoom(room) });
+        broadcastRoom(room);
+        return;
+      }
+
       if (room.status !== "WAITING") {
         return cb?.({ error: "بازی در این اتاق شروع شده است و امکان ورود جدید وجود ندارد." });
-      }
-      if (room.players.some((p) => p.userId === socket.data.userId && p.isOnline)) {
-        return cb?.({ error: "شما هم‌اکنون در این اتاق حضور دارید." });
       }
       if (room.players.length >= room.maxPlayers) {
         return cb?.({ error: "ظرفیت این اتاق (۱۰ نفر) تکمیل شده است." });
@@ -864,55 +934,80 @@ io.on("connection", (socket) => {
 });
 
 async function handleDisconnect(socket) {
-  const code = socket.data.roomCode;
-  const playerId = socket.data.playerId;
-  socket.data.roomCode = null;
-  socket.data.playerId = null;
-  if (code) {
-    socket.leave(code);
-  }
-  if (!code || !playerId || !rooms.has(code)) return;
+  if (socket.data.disconnecting) return;
+  socket.data.disconnecting = true;
+  try {
+    const code = socket.data.roomCode;
+    const playerId = socket.data.playerId;
+    socket.data.roomCode = null;
+    socket.data.playerId = null;
+    if (code) {
+      socket.leave(code);
+    }
+    if (!code || !playerId || !rooms.has(code)) return;
 
-  const room = rooms.get(code);
-  const player = room.players.find((p) => p.id === playerId);
-  if (player) {
-    player.isOnline = false;
-    if (player.dbId) {
-      try {
-        await prisma.gamePlayer.update({
-          where: { id: player.dbId },
-          data: { isOnline: false },
-        });
-      } catch (err) {
-        console.error("handleDisconnect GamePlayer offline error:", err);
+    const room = rooms.get(code);
+    const player = room.players.find((p) => p.id === playerId);
+    if (player) {
+      player.isOnline = false;
+      if (player.dbId) {
+        try {
+          await prisma.gamePlayer.update({
+            where: { id: player.dbId },
+            data: { isOnline: false },
+          });
+        } catch (err) {
+          console.error("handleDisconnect GamePlayer offline error:", err);
+        }
       }
     }
-  }
 
-  const remainingOnline = room.players.filter((p) => p.isOnline);
-  if (remainingOnline.length === 0) {
-    if (room.dbId) {
-      try {
-        await prisma.gameRoom.update({ where: { id: room.dbId }, data: { status: "CLOSED" } });
-      } catch (err) {
-        console.error("handleDisconnect DB close error:", err);
-        room.lastActivityAt = 0;
-        return;
+    const remainingOnline = room.players.filter((p) => p.isOnline);
+    if (remainingOnline.length === 0) {
+      if (room.dbId) {
+        try {
+          await prisma.gameRoom.update({ where: { id: room.dbId }, data: { status: "CLOSED" } });
+        } catch (err) {
+          console.error("handleDisconnect DB close error:", err);
+          room.lastActivityAt = 0;
+          return;
+        }
       }
+      clearRoomTimers(room);
+      rooms.delete(code);
+      return;
     }
-    clearRoomTimers(room);
-    rooms.delete(code);
-    return;
-  }
 
-  if (room.hostPlayerId === playerId) {
-    room.hostPlayerId = remainingOnline[0].id;
-    io.to(code).emit("room:notice", {
-      message: `مدیریت اتاق به ${remainingOnline[0].displayName} منتقل شد.`,
-    });
-  }
+    if (room.hostPlayerId === playerId) {
+      const nextHost = remainingOnline[0];
+      room.hostPlayerId = nextHost.id;
+      if (room.dbId) {
+        try {
+          await prisma.$transaction(async (tx) => {
+            if (player?.dbId) {
+              await tx.gamePlayer.update({ where: { id: player.dbId }, data: { isHost: false } });
+            }
+            if (nextHost.dbId) {
+              await tx.gamePlayer.update({ where: { id: nextHost.dbId }, data: { isHost: true } });
+            }
+            await tx.gameRoom.update({
+              where: { id: room.dbId },
+              data: { hostSocketId: nextHost.id, hostName: nextHost.displayName },
+            });
+          });
+        } catch (err) {
+          console.error("handleDisconnect host transfer DB error:", err);
+        }
+      }
+      io.to(code).emit("room:notice", {
+        message: `مدیریت اتاق به ${nextHost.displayName} منتقل شد.`,
+      });
+    }
 
-  broadcastRoom(room);
+    broadcastRoom(room);
+  } finally {
+    socket.data.disconnecting = false;
+  }
 }
 
 let isCleaningStaleRooms = false;

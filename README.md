@@ -62,7 +62,7 @@ npm install
 ۳. دیتابیس رو سینک کن و پریزما کلاینت رو بساز:
 
 ```bash
-npx prisma db push
+npx prisma migrate deploy
 npx prisma generate
 ```
 
