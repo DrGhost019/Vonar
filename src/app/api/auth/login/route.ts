@@ -25,7 +25,7 @@ export async function POST(req: Request) {
   try {
     const WINDOW_MS = 15 * 60 * 1000;
     const ip = getClientIp(req);
-    const ipLimit = checkRateLimit(`login:ip:${ip}`, 30, WINDOW_MS);
+    const ipLimit = checkRateLimit(`login:ip:${ip}`, 100, WINDOW_MS);
     if (!ipLimit.allowed) {
       return NextResponse.json(
         { error: "تلاش‌های ورود از این نشانی بیش از حد مجاز بوده است. لطفاً کمی بعد دوباره امتحان کنید." },

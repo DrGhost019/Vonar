@@ -394,6 +394,9 @@ async function commitRoundScores(room) {
 io.on("connection", (socket) => {
   socket.on("room:create", async (payload, cb) => {
     try {
+      if (socket.data.roomCode && rooms.has(socket.data.roomCode)) {
+        return cb?.({ error: "شما هم‌اکنون در اتاق دیگری حضور دارید؛ ابتدا از اتاق فعلی خارج شوید." });
+      }
       if (rooms.size >= 200) {
         return cb?.({ error: "ظرفیت اتاق‌های فعال سرور در حال حاضر پر است." });
       }
@@ -514,6 +517,9 @@ io.on("connection", (socket) => {
     }
     joiningLocks.add(joinLockKey);
     try {
+      if (socket.data.roomCode && socket.data.roomCode !== rawJoinCode && rooms.has(socket.data.roomCode)) {
+        return cb?.({ error: "شما هم‌اکنون در اتاق دیگری حضور دارید؛ ابتدا از اتاق فعلی خارج شوید." });
+      }
       if (!checkSocketEventRate(socket, "room:join", 10)) {
         return cb?.({ error: "تعداد تلاش‌های ورود بیش از حد مجاز است." });
       }

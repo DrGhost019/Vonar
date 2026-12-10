@@ -52,6 +52,12 @@ export async function PATCH(req: Request) {
   if (!existing) {
     return NextResponse.json({ error: "مورد یافت نشد" }, { status: 404 });
   }
+  if (admin.role !== "SUPER_ADMIN" && existing.status === HackathonStatus.WINNER) {
+    return NextResponse.json(
+      { error: "ویرایش امتیاز یا وضعیت برنده فقط توسط مدیر ارشد مجاز است." },
+      { status: 403 }
+    );
+  }
 
   const topic = getTopicByNumber(existing.topicNumber);
   if (!topic) {
