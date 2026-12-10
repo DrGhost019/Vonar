@@ -66,25 +66,45 @@ export async function PATCH(req: Request) {
     );
   }
 
-  const validatedRubric: Record<string, number> = {};
-  let sum = 0;
-  for (const item of topic.rubric) {
-    const val = Number((rubricScores as Record<string, unknown>)[item.criterion] ?? 0);
-    if (!Number.isFinite(val) || val < 0 || val > item.points) {
+  const rubricObj = rubricScores as Record<string, unknown>;
+  const allowedCriteria = new Set(topic.rubric.map((item) => item.criterion));
+  for (const key of Object.keys(rubricObj)) {
+    if (!allowedCriteria.has(key)) {
       return NextResponse.json(
-        { error: `امتیاز معیار «${item.criterion}» باید بین ۰ تا ${item.points} باشد.` },
+        { error: `معیار داوری «${key}» برای این موضوع تعریف نشده است.` },
         { status: 400 }
       );
     }
-    const rounded = Number(val.toFixed(2));
+  }
+
+  const validatedRubric: Record<string, number> = {};
+  let sum = 0;
+  for (const item of topic.rubric) {
+    if (!Object.prototype.hasOwnProperty.call(rubricObj, item.criterion)) {
+      return NextResponse.json(
+        { error: `امتیاز معیار «${item.criterion}» ارسال نشده است.` },
+        { status: 400 }
+      );
+    }
+    const rawVal = rubricObj[item.criterion];
+    if (typeof rawVal !== "number" || !Number.isFinite(rawVal) || rawVal < 0 || rawVal > item.points) {
+      return NextResponse.json(
+        { error: `امتیاز معیار «${item.criterion}» باید عددی بین ۰ تا ${item.points} باشد.` },
+        { status: 400 }
+      );
+    }
+    const rounded = Number(rawVal.toFixed(2));
     validatedRubric[item.criterion] = rounded;
     sum += rounded;
   }
 
+  if (status !== undefined && !Object.values(HackathonStatus).includes(status)) {
+    return NextResponse.json({ error: "وضعیت ارسال‌شده نامعتبر است." }, { status: 400 });
+  }
+
   const nextRaw = Number(Math.min(100, sum).toFixed(2));
   const nextFinal = Number((nextRaw * serverMultiplier).toFixed(2));
-  const nextStatus =
-    status && Object.values(HackathonStatus).includes(status) ? status : existing.status;
+  const nextStatus = status ?? existing.status;
   const nextProposalApproved =
     typeof proposalApproved === "boolean" ? proposalApproved : existing.proposalApproved;
 

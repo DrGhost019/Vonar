@@ -70,8 +70,16 @@ export async function PATCH(req: Request) {
     map[key] = parsed.data;
   }
 
-  if (map.yaldaton_start_at && map.yaldaton_end_at) {
-    if (Date.parse(map.yaldaton_start_at) >= Date.parse(map.yaldaton_end_at)) {
+  if (map.yaldaton_start_at || map.yaldaton_end_at) {
+    const existingDates = await prisma.contestSetting.findMany({
+      where: { key: { in: ["yaldaton_start_at", "yaldaton_end_at"] } },
+    });
+    const currentMap: Record<string, string> = {};
+    for (const row of existingDates) currentMap[row.key] = row.value;
+
+    const effectiveStart = map.yaldaton_start_at ?? currentMap.yaldaton_start_at;
+    const effectiveEnd = map.yaldaton_end_at ?? currentMap.yaldaton_end_at;
+    if (effectiveStart && effectiveEnd && Date.parse(effectiveStart) >= Date.parse(effectiveEnd)) {
       return NextResponse.json(
         { error: "زمان شروع یلداتون باید قبل از زمان پایان باشد." },
         { status: 400 }

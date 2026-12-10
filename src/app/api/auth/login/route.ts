@@ -2,7 +2,13 @@ import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import {
+  checkRateLimit,
+  getClientIp,
+  isRateLimited,
+  recordFailure,
+  resetRateLimit,
+} from "@/lib/rate-limit";
 import {
   createAdminSession,
   createUserSession,
@@ -17,11 +23,12 @@ const loginSchema = z.object({
 
 export async function POST(req: Request) {
   try {
+    const WINDOW_MS = 15 * 60 * 1000;
     const ip = getClientIp(req);
-    const ipLimit = checkRateLimit(`login:ip:${ip}`, 15, 15 * 60 * 1000);
+    const ipLimit = checkRateLimit(`login:ip:${ip}`, 30, WINDOW_MS);
     if (!ipLimit.allowed) {
       return NextResponse.json(
-        { error: "تلاش‌های ورود بیش از حد مجاز بوده است. لطفاً کمی بعد دوباره امتحان کنید." },
+        { error: "تلاش‌های ورود از این نشانی بیش از حد مجاز بوده است. لطفاً کمی بعد دوباره امتحان کنید." },
         { status: 429, headers: { "Retry-After": String(ipLimit.retryAfterSec) } }
       );
     }
@@ -36,23 +43,20 @@ export async function POST(req: Request) {
 
     const identifier = parsed.data.username.trim();
     const identifierLower = identifier.toLowerCase();
-    const userLimit = checkRateLimit(`login:id:${ip}:${identifierLower}`, 8, 15 * 60 * 1000);
-    const acctLimit = checkRateLimit(`login:acct:${identifierLower}`, 15, 15 * 60 * 1000);
-    if (!acctLimit.allowed) {
+    const ipAcctKey = `login:fail:ip_acct:${ip}:${identifierLower}`;
+    const acctKey = `login:fail:acct:${identifierLower}`;
+
+    const ipAcctCheck = isRateLimited(ipAcctKey, 6);
+    if (!ipAcctCheck.allowed) {
       return NextResponse.json(
-        { error: "تعداد تلاش ناموفق برای این حساب بیش از حد مجاز بوده است. لطفاً ۱۵ دقیقه بعد تلاش کنید." },
-        { status: 429, headers: { "Retry-After": String(acctLimit.retryAfterSec) } }
+        { error: "تعداد تلاش ناموفق برای این حساب از دستگاه شما زیاد بوده است. لطفاً ۱۵ دقیقه بعد تلاش کنید." },
+        { status: 429, headers: { "Retry-After": String(ipAcctCheck.retryAfterSec) } }
       );
     }
-    if (!userLimit.allowed) {
-      return NextResponse.json(
-        { error: "تعداد تلاش ناموفق برای این حساب زیاد بوده است. لطفاً ۱۵ دقیقه بعد تلاش کنید." },
-        { status: 429, headers: { "Retry-After": String(userLimit.retryAfterSec) } }
-      );
-    }
+
     const { password } = parsed.data;
 
-    // ۱. بررسی ورود مدیر ارشد از همان صفحه ورود
+    // ۱. بررسی ورود مدیر ارشد از همان صفحه ورود (سیاست سخت‌گیرانه‌تر)
     const admin = await prisma.admin.findFirst({
       where: {
         OR: [{ username: identifier }, { username: identifierLower }],
@@ -61,8 +65,18 @@ export async function POST(req: Request) {
     });
 
     if (admin) {
+      const adminAcctCheck = isRateLimited(acctKey, 5);
+      if (!adminAcctCheck.allowed) {
+        return NextResponse.json(
+          { error: "به دلیل تلاش‌های ناموفق متوالی، ورود به این حساب موقتاً محدود شده است." },
+          { status: 429, headers: { "Retry-After": String(adminAcctCheck.retryAfterSec) } }
+        );
+      }
+
       const validAdminPass = await bcrypt.compare(password, admin.passwordHash);
       if (validAdminPass) {
+        resetRateLimit(ipAcctKey);
+        resetRateLimit(acctKey);
         clearUserSession();
         await createAdminSession({
           adminId: admin.id,
@@ -81,13 +95,22 @@ export async function POST(req: Request) {
           },
         });
       }
+
+      recordFailure(ipAcctKey, WINDOW_MS);
+      recordFailure(acctKey, WINDOW_MS);
       return NextResponse.json(
         { error: "نام کاربری یا رمز عبور اشتباه است." },
         { status: 401 }
       );
     }
 
-    // ۲. بررسی ورود کاربر عادی (با نام کاربری یا ایمیل)
+    // ۲. بررسی ورود کاربر عادی (تأخیر افزایشی به‌جای قفل مطلق حساب در سطح کل سیستم)
+    const acctStatus = isRateLimited(acctKey, 5);
+    if (acctStatus.count >= 5) {
+      const delayMs = Math.min(3000, (acctStatus.count - 4) * 400);
+      await new Promise((r) => setTimeout(r, delayMs));
+    }
+
     const user = await prisma.user.findFirst({
       where: {
         OR: [{ username: identifierLower }, { email: identifierLower }],
@@ -95,6 +118,8 @@ export async function POST(req: Request) {
     });
 
     if (!user || !user.passwordHash) {
+      recordFailure(ipAcctKey, WINDOW_MS);
+      recordFailure(acctKey, WINDOW_MS);
       return NextResponse.json(
         { error: "نام کاربری یا رمز عبور اشتباه است." },
         { status: 401 }
@@ -103,12 +128,16 @@ export async function POST(req: Request) {
 
     const validPass = await bcrypt.compare(password, user.passwordHash);
     if (!validPass) {
+      recordFailure(ipAcctKey, WINDOW_MS);
+      recordFailure(acctKey, WINDOW_MS);
       return NextResponse.json(
         { error: "نام کاربری یا رمز عبور اشتباه است." },
         { status: 401 }
       );
     }
 
+    resetRateLimit(ipAcctKey);
+    resetRateLimit(acctKey);
     clearAdminSession();
     await createUserSession({
       userId: user.id,

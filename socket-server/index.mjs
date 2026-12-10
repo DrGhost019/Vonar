@@ -38,6 +38,18 @@ function checkSocketEventRate(socket, eventName, maxPer10Sec) {
   return true;
 }
 
+const joiningLocks = new Set();
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, v] of eventRateMap.entries()) {
+    if (now > v.resetAt) eventRateMap.delete(k);
+  }
+  for (const [k, v] of createRoomRateMap.entries()) {
+    if (now > v.resetAt) createRoomRateMap.delete(k);
+  }
+}, 5 * 60 * 1000).unref();
+
 function generateRoomCode() {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   let code = "";
@@ -495,6 +507,12 @@ io.on("connection", (socket) => {
   });
 
   socket.on("room:join", async (payload, cb) => {
+    const rawJoinCode = String(payload?.code || "").trim().toUpperCase();
+    const joinLockKey = `${rawJoinCode}:${socket.data.userId}`;
+    if (joiningLocks.has(joinLockKey)) {
+      return cb?.({ error: "درخواست ورود شما در حال پردازش است؛ لطفاً لحظه‌ای صبر کنید." });
+    }
+    joiningLocks.add(joinLockKey);
     try {
       if (!checkSocketEventRate(socket, "room:join", 10)) {
         return cb?.({ error: "تعداد تلاش‌های ورود بیش از حد مجاز است." });
@@ -556,10 +574,13 @@ io.on("connection", (socket) => {
     } catch (err) {
       console.error("room:join error:", err);
       cb?.({ error: "خطا در ورود به اتاق" });
+    } finally {
+      joiningLocks.delete(joinLockKey);
     }
   });
 
   socket.on("game:start", async (_, cb) => {
+    if (!checkSocketEventRate(socket, "game:start", 5)) return cb?.({ error: "تعداد درخواست‌ها بیش از حد مجاز است؛ لطفاً کمی صبر کنید." });
     const room = rooms.get(socket.data.roomCode);
     if (!room) return cb?.({ error: "اتاق یافت نشد." });
     if (room.hostPlayerId !== socket.data.playerId) {
@@ -576,6 +597,7 @@ io.on("connection", (socket) => {
 
   // انتخاب حرف توسط بازیکنی که نوبتش است
   socket.on("game:pick-letter", async (payload, cb) => {
+    if (!checkSocketEventRate(socket, "game:pick-letter", 10)) return cb?.({ error: "تعداد درخواست‌ها بیش از حد مجاز است؛ لطفاً کمی صبر کنید." });
     const room = rooms.get(socket.data.roomCode);
     if (!room || room.status !== "PICKING_LETTER") {
       return cb?.({ error: "در حال حاضر زمان انتخاب حرف نیست." });
@@ -619,6 +641,7 @@ io.on("connection", (socket) => {
 
   // امتیازدهی دستی هر خانه (۰، ۵، ۱۰، ۲۰)
   socket.on("game:set-score", (payload, cb) => {
+    if (!checkSocketEventRate(socket, "game:set-score", 60)) return cb?.({ error: "تعداد درخواست‌ها بیش از حد مجاز است؛ لطفاً کمی صبر کنید." });
     const room = rooms.get(socket.data.roomCode);
     if (!room || room.status !== "SCORING" || !room.lastRoundResult) {
       return cb?.({ error: "در حال حاضر در مرحله امتیازدهی نیستیم." });
@@ -652,6 +675,7 @@ io.on("connection", (socket) => {
 
   // تأیید امتیازات دستی و رفتن به انتخاب حرف نفر بعدی (یا پایان بازی)
   socket.on("game:next-round", async (_, cb) => {
+    if (!checkSocketEventRate(socket, "game:next-round", 5)) return cb?.({ error: "تعداد درخواست‌ها بیش از حد مجاز است؛ لطفاً کمی صبر کنید." });
     const room = rooms.get(socket.data.roomCode);
     if (!room) return cb?.({ error: "اتاق یافت نشد." });
     if (room.hostPlayerId !== socket.data.playerId) {
@@ -677,6 +701,7 @@ io.on("connection", (socket) => {
   });
 
   socket.on("game:restart", async (_, cb) => {
+    if (!checkSocketEventRate(socket, "game:restart", 5)) return cb?.({ error: "تعداد درخواست‌ها بیش از حد مجاز است؛ لطفاً کمی صبر کنید." });
     const room = rooms.get(socket.data.roomCode);
     if (!room) return cb?.({ error: "اتاق یافت نشد." });
     if (room.hostPlayerId !== socket.data.playerId) {

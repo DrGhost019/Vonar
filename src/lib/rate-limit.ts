@@ -1,15 +1,22 @@
 type Bucket = { count: number; resetAt: number };
 const store = new Map<string, Bucket>();
+let lastPruneAt = Date.now();
 
-/**
- * Simple sliding-window in-memory rate limiter for API routes
- */
+function pruneExpired(now: number) {
+  if (now - lastPruneAt < 5 * 60 * 1000 && store.size < 5000) return;
+  lastPruneAt = now;
+  store.forEach((v, k) => {
+    if (now > v.resetAt) store.delete(k);
+  });
+}
+
 export function checkRateLimit(
   key: string,
   limit: number,
   windowMs: number
 ): { allowed: boolean; retryAfterSec: number } {
   const now = Date.now();
+  pruneExpired(now);
   const current = store.get(key);
 
   if (!current || now > current.resetAt) {
@@ -26,6 +33,42 @@ export function checkRateLimit(
 
   current.count += 1;
   return { allowed: true, retryAfterSec: 0 };
+}
+
+export function isRateLimited(
+  key: string,
+  limit: number
+): { allowed: boolean; count: number; retryAfterSec: number } {
+  const now = Date.now();
+  pruneExpired(now);
+  const current = store.get(key);
+  if (!current || now > current.resetAt) {
+    return { allowed: true, count: 0, retryAfterSec: 0 };
+  }
+  if (current.count >= limit) {
+    return {
+      allowed: false,
+      count: current.count,
+      retryAfterSec: Math.ceil((current.resetAt - now) / 1000),
+    };
+  }
+  return { allowed: true, count: current.count, retryAfterSec: 0 };
+}
+
+export function recordFailure(key: string, windowMs: number): number {
+  const now = Date.now();
+  pruneExpired(now);
+  const current = store.get(key);
+  if (!current || now > current.resetAt) {
+    store.set(key, { count: 1, resetAt: now + windowMs });
+    return 1;
+  }
+  current.count += 1;
+  return current.count;
+}
+
+export function resetRateLimit(key: string): void {
+  store.delete(key);
 }
 
 export function getClientIp(req: Request): string {
