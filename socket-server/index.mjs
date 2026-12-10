@@ -473,11 +473,15 @@ io.on("connection", (socket) => {
       }
 
       if (!socket.connected) {
-        if (dbPlayer?.id) {
-          prisma.gamePlayer.update({ where: { id: dbPlayer.id }, data: { isOnline: false } }).catch(() => {});
-        }
-        if (dbRoom?.id) {
-          prisma.gameRoom.update({ where: { id: dbRoom.id }, data: { status: "CLOSED" } }).catch(() => {});
+        try {
+          if (dbPlayer?.id) {
+            await prisma.gamePlayer.update({ where: { id: dbPlayer.id }, data: { isOnline: false } });
+          }
+          if (dbRoom?.id) {
+            await prisma.gameRoom.update({ where: { id: dbRoom.id }, data: { status: "CLOSED" } });
+          }
+        } catch (cleanupErr) {
+          console.error("room:create disconnect cleanup error:", cleanupErr);
         }
         return cb?.({ error: "اتصال شما پیش از ساخت اتاق قطع شد." });
       }
@@ -601,7 +605,11 @@ io.on("connection", (socket) => {
         room.players.length >= room.maxPlayers
       ) {
         if (dbPlayer?.id) {
-          prisma.gamePlayer.update({ where: { id: dbPlayer.id }, data: { isOnline: false } }).catch(() => {});
+          try {
+            await prisma.gamePlayer.update({ where: { id: dbPlayer.id }, data: { isOnline: false } });
+          } catch (cleanupErr) {
+            console.error("room:join disconnect cleanup error:", cleanupErr);
+          }
         }
         return cb?.({ error: "اتصال قطع شد یا وضعیت اتاق تغییر کرده است." });
       }
@@ -745,9 +753,11 @@ io.on("connection", (socket) => {
     if (room.currentRound >= room.totalRounds) {
       room.status = "FINISHED";
       if (room.dbId) {
-        prisma.gameRoom
-          .update({ where: { id: room.dbId }, data: { status: "FINISHED" } })
-          .catch(() => {});
+        try {
+          await prisma.gameRoom.update({ where: { id: room.dbId }, data: { status: "FINISHED" } });
+        } catch (err) {
+          console.error("game:next-round DB finish error:", err);
+        }
       }
       broadcastRoom(room);
       return cb?.({ ok: true });
@@ -858,9 +868,11 @@ async function handleDisconnect(socket) {
     clearRoomTimers(room);
     rooms.delete(code);
     if (room.dbId) {
-      prisma.gameRoom
-        .update({ where: { id: room.dbId }, data: { status: "CLOSED" } })
-        .catch(() => {});
+      try {
+        await prisma.gameRoom.update({ where: { id: room.dbId }, data: { status: "CLOSED" } });
+      } catch (err) {
+        console.error("handleDisconnect DB close error:", err);
+      }
     }
     return;
   }
@@ -884,7 +896,7 @@ setInterval(() => {
       if (room.dbId) {
         prisma.gameRoom
           .update({ where: { id: room.dbId }, data: { status: "CLOSED" } })
-          .catch(() => {});
+          .catch((err) => console.error("stale room DB close error:", err));
       }
     }
   }
