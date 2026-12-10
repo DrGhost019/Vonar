@@ -948,57 +948,58 @@ async function handleDisconnect(socket) {
 
     const room = rooms.get(code);
     const player = room.players.find((p) => p.id === playerId);
-    if (player) {
-      player.isOnline = false;
-      if (player.dbId) {
-        try {
-          await prisma.gamePlayer.update({
-            where: { id: player.dbId },
-            data: { isOnline: false },
-          });
-        } catch (err) {
-          console.error("handleDisconnect GamePlayer offline error:", err);
-        }
-      }
-    }
+    const remainingOnline = room.players.filter((p) => p.id !== playerId && p.isOnline);
+    const isHostLeaving = room.hostPlayerId === playerId;
+    const nextHost = remainingOnline[0] || null;
 
-    const remainingOnline = room.players.filter((p) => p.isOnline);
-    if (remainingOnline.length === 0) {
-      if (room.dbId) {
-        try {
-          await prisma.gameRoom.update({ where: { id: room.dbId }, data: { status: "CLOSED" } });
-        } catch (err) {
-          console.error("handleDisconnect DB close error:", err);
-          room.lastActivityAt = 0;
-          return;
-        }
-      }
-      clearRoomTimers(room);
-      rooms.delete(code);
-      return;
-    }
-
-    if (room.hostPlayerId === playerId) {
-      const nextHost = remainingOnline[0];
-      room.hostPlayerId = nextHost.id;
-      if (room.dbId) {
-        try {
-          await prisma.$transaction(async (tx) => {
-            if (player?.dbId) {
-              await tx.gamePlayer.update({ where: { id: player.dbId }, data: { isHost: false } });
-            }
+    if (room.dbId || player?.dbId) {
+      try {
+        await prisma.$transaction(async (tx) => {
+          if (player?.dbId) {
+            await tx.gamePlayer.update({
+              where: { id: player.dbId },
+              data: { isOnline: false, ...(isHostLeaving ? { isHost: false } : {}) },
+            });
+          }
+          if (remainingOnline.length === 0 && room.dbId) {
+            await tx.gameRoom.update({
+              where: { id: room.dbId },
+              data: { status: "CLOSED" },
+            });
+          } else if (isHostLeaving && nextHost && room.dbId) {
             if (nextHost.dbId) {
-              await tx.gamePlayer.update({ where: { id: nextHost.dbId }, data: { isHost: true } });
+              await tx.gamePlayer.update({
+                where: { id: nextHost.dbId },
+                data: { isHost: true },
+              });
             }
             await tx.gameRoom.update({
               where: { id: room.dbId },
               data: { hostSocketId: nextHost.id, hostName: nextHost.displayName },
             });
-          });
-        } catch (err) {
-          console.error("handleDisconnect host transfer DB error:", err);
+          }
+        });
+      } catch (err) {
+        console.error("handleDisconnect DB transaction error:", err);
+        if (remainingOnline.length === 0) {
+          room.lastActivityAt = 0;
         }
+        return;
       }
+    }
+
+    if (player) {
+      player.isOnline = false;
+    }
+
+    if (remainingOnline.length === 0) {
+      clearRoomTimers(room);
+      rooms.delete(code);
+      return;
+    }
+
+    if (isHostLeaving && nextHost) {
+      room.hostPlayerId = nextHost.id;
       io.to(code).emit("room:notice", {
         message: `مدیریت اتاق به ${nextHost.displayName} منتقل شد.`,
       });
