@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ScrollText, Camera, Code2, Trophy, ArrowRight } from "lucide-react";
+import { ScrollText, Camera, Code2, Trophy, AlertTriangle, ArrowRight } from "lucide-react";
 
 export default function TermsPage() {
   return (
@@ -45,27 +45,41 @@ export default function TermsPage() {
               ۱. قوانین مسابقه عکس یلدایی
             </h2>
             <p className="text-[var(--lg-muted)]">
-              هر حساب کاربری مجاز به ارسال یک عکس مرتبط با حال‌وهوای شب یلدا است. با ثبت تیک رضایت انتشار، اجازه می‌دهید تصویر شما پس از تأیید مدیر همراه با نام نمایشی‌تان در گالری عمومی وُنار منتشر شود. قرعه‌کشی فقط میان عکس‌های تأییدشده انجام می‌شود.
+              هر حساب کاربری مجاز به ارسال یک عکس مرتبط با حال‌وهوای شب یلدا است. تصاویر نامناسب، تبلیغاتی یا مغایر با شئونات توسط تیم مدیریت رد یا حذف می‌شوند. با ثبت تیک رضایت انتشار، اجازه می‌دهید تصویر شما پس از تأیید همراه با نام نمایشی‌تان در گالری عمومی وُنار نمایش داده شود.
             </p>
           </section>
 
           <section className="space-y-2">
             <h2 className="text-base font-extrabold text-[var(--lg-title)] flex items-center gap-2">
               <Code2 className="h-4 w-4 text-[var(--lg-accent)]" />
-              ۲. قوانین هکاتون برنامه‌نویسی یلداتون
+              ۲. قوانین و مالکیت فکری هکاتون یلداتون
             </h2>
             <p className="text-[var(--lg-muted)]">
-              شرکت در یلداتون به صورت فردی است. هر شرکت‌کننده یک موضوع انتخاب کرده و در مهلت ۷ روزه (۲۵ آذر تا ۲ دی ۱۴۰۵) لینک مخزن عمومی گیت‌هاب خود را ثبت می‌کند. امتیاز نهایی بر اساس معیارهای داوری ضربدر ضریب موضوع انتخابی محاسبه می‌شود.
+              شرکت در یلداتون به صورت فردی است. مالکیت فکری کدهای نوشته‌شده متعلق به خود شرکت‌کننده باقی می‌ماند؛ اما ارسال کد کپی‌شده یا تقلب در مهلت‌ها موجب رد شدن پروژه و حذف از جدول نهایی خواهد شد.
             </p>
           </section>
 
           <section className="space-y-2">
             <h2 className="text-base font-extrabold text-[var(--lg-title)] flex items-center gap-2">
               <Trophy className="h-4 w-4 text-[var(--lg-accent)]" />
-              ۳. اعلام برندگان و هماهنگی جوایز
+              ۳. انتخاب برندگان و دریافت جایزه
             </h2>
             <p className="text-[var(--lg-muted)]">
-              نتایج نهایی و برندگان پس از پایان داوری و اجرای قرعه‌کشی در دی‌ماه ۱۴۰۵ اعلام می‌شوند و هماهنگی تحویل جایزه از طریق ایمیل ثبت‌شده در حساب کاربری انجام خواهد شد.
+              برنده مسابقه عکس از میان شرکت‌کنندگان تأییدشده با قرعه‌کشی تصادفی امن انتخاب می‌شود و برگزیده یلداتون بر اساس بالاترین امتیاز نهایی داوری (ضربدر ضریب موضوع) معرفی خواهد شد. هماهنگی تحویل جایزه از طریق ایمیل ثبت‌شده انجام می‌شود.
+            </p>
+          </section>
+
+          <section className="space-y-2">
+            <h2 className="text-base font-extrabold text-[var(--lg-title)] flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4 text-[var(--lg-accent)]" />
+              ۴. رسیدگی به اعتراض‌ها
+            </h2>
+            <p className="text-[var(--lg-muted)]">
+              در صورت داشتن هرگونه ابهام یا اعتراض درباره داوری یا نتایج، می‌توانید حداکثر تا ۴۸ ساعت پس از اعلام نتایج از طریق ایمیل{" "}
+              <a href="mailto:voinnovation@gmail.com" dir="ltr" className="font-mono underline text-[var(--lg-title)]">
+                voinnovation@gmail.com
+              </a>{" "}
+              با تیم داوری <span dir="ltr" className="font-mono font-bold">vo.</span> در ارتباط باشید.
             </p>
           </section>
 

@@ -158,7 +158,10 @@ export default function GamePage() {
 
         s.on("connect", () => setConnected(true));
         s.on("disconnect", () => setConnected(false));
-        s.on("connect_error", () => setConnected(false));
+        s.on("connect_error", (err) => {
+          setConnected(false);
+          setNotice(err?.message && /[آ-ی]/.test(err.message) ? err.message : "خطا در اتصال به سرور بازی؛ لطفاً صفحه را رفرش کنید.");
+        });
         s.on("room:state", (state: RoomState) => {
           setRoom((prev) => {
             if (!prev || prev.currentRound !== state.currentRound || prev.status !== state.status) {

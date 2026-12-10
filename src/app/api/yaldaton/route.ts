@@ -8,10 +8,6 @@ import { getContestSettingsMap } from "@/lib/settings";
 
 export const dynamic = "force-dynamic";
 
-const YALDATON_START = new Date("2026-12-16T00:00:00+03:30");
-const YALDATON_END = new Date("2026-12-23T23:59:00+03:30");
-
-
 const registerSchema = z.object({
   action: z.literal("register"),
   topicNumber: z.number().int().min(1).max(8),
@@ -118,16 +114,25 @@ export async function POST(req: Request) {
       );
     }
 
-    const nowTime = new Date();
-    if (nowTime < YALDATON_START) {
+
+    const settingsMap = await getContestSettingsMap();
+    if (settingsMap.yaldaton_contest_active === "false") {
       return NextResponse.json(
-        { error: "ثبت‌نام یلداتون از ۲۵ آذر ساعت ۰۰:۰۰ (به‌وقت ایران) باز می‌شود و پیش از آن امکان شرکت وجود ندارد." },
+        { error: "هکاتون یلداتون در حال حاضر توسط مدیریت غیرفعال است." },
         { status: 403 }
       );
     }
-    if (nowTime > YALDATON_END) {
+    const openMs = Date.parse(settingsMap.yaldaton_start_at || "2026-12-16T00:00:00+03:30");
+    const closeMs = Date.parse(settingsMap.yaldaton_end_at || "2026-12-23T23:59:59+03:30");
+    if (Date.now() < openMs) {
       return NextResponse.json(
-        { error: "مهلت ثبت‌نام و ارسال پروژه در یلداتون به پایان رسیده است." },
+        { error: "ثبت‌نام یلداتون هنوز باز نشده است." },
+        { status: 403 }
+      );
+    }
+    if (Date.now() > closeMs) {
+      return NextResponse.json(
+        { error: "مهلت ثبت‌نام و ارسال پروژه یلداتون به پایان رسیده است." },
         { status: 403 }
       );
     }

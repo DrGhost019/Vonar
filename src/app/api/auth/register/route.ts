@@ -4,6 +4,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { createUserSession } from "@/lib/auth";
+import { validatePasswordStrength } from "@/lib/password";
 
 const registerSchema = z
   .object({
@@ -50,13 +51,11 @@ export async function POST(req: Request) {
     }
 
     const { fullName, password, birthDateShamsi } = parsed.data;
-    const WEAK_PASSWORDS = new Set(["12345678", "123456789", "1234567890", "password", "qwerty123", "11111111", "00000000", "vonar123"]);
-    if (WEAK_PASSWORDS.has(password.toLowerCase())) {
-      return NextResponse.json(
-        { error: "لطفاً یک رمز عبور قوی‌تر انتخاب کنید." },
-        { status: 400 }
-      );
+    const pwErr = validatePasswordStrength(password);
+    if (pwErr) {
+      return NextResponse.json({ error: pwErr }, { status: 400 });
     }
+
     const username = parsed.data.username.toLowerCase();
     const email = parsed.data.email ? parsed.data.email.toLowerCase() : null;
 

@@ -1,25 +1,33 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { getAdminSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getClientIp } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
-const ALLOWED_KEYS = new Set([
-  "photo_contest_active",
-  "photo_contest_end_at",
-  "photo_max_per_user",
-  "photo_contest_rules",
-  "yaldaton_contest_active",
-  "yaldaton_start_at",
-  "yaldaton_end_at",
-  "yaldaton_contest_rules",
-  "winners_announced",
-  "announcement_date",
-]);
+const isoDateStr = z
+  .string()
+  .trim()
+  .refine((v) => !Number.isNaN(Date.parse(v)) && /^\d{4}-\d{2}-\d{2}T/.test(v), "فرمت تاریخ ISO نامعتبر است.");
 
-const BOOL_KEYS = new Set(["photo_contest_active", "yaldaton_contest_active", "winners_announced"]);
-const DATE_KEYS = new Set(["photo_contest_end_at", "yaldaton_start_at", "yaldaton_end_at", "announcement_date"]);
+const boolStr = z.enum(["true", "false"]);
+
+const SETTING_VALIDATORS: Record<string, z.ZodType<string>> = {
+  photo_contest_active: boolStr,
+  yaldaton_contest_active: boolStr,
+  winners_announced: boolStr,
+  photo_contest_end_at: isoDateStr,
+  yaldaton_start_at: isoDateStr,
+  yaldaton_end_at: isoDateStr,
+  announcement_date: isoDateStr,
+  photo_max_per_user: z.string().trim().refine((v) => {
+    const n = Number(v);
+    return Number.isInteger(n) && n >= 1 && n <= 10;
+  }, "حداکثر تعداد عکس باید عدد صحیح بین ۱ تا ۱۰ باشد."),
+  photo_contest_rules: z.string().trim().min(10, "متن قوانین باید حداقل ۱۰ کاراکتر باشد.").max(2000),
+  yaldaton_contest_rules: z.string().trim().min(10, "متن قوانین باید حداقل ۱۰ کاراکتر باشد.").max(2000),
+};
 
 export async function GET() {
   const admin = await getAdminSession();
@@ -40,29 +48,35 @@ export async function PATCH(req: Request) {
   }
 
   const body = await req.json();
-  const updates: Array<{ key: string; value: string }> = Array.isArray(body?.updates)
-    ? body.updates
-    : [];
+  const updates: Array<{ key: string; value: string }> = Array.isArray(body?.updates) ? body.updates : [];
 
   const sanitized: Array<{ key: string; value: string }> = [];
+  const map: Record<string, string> = {};
+
   for (const u of updates) {
-    if (!u || typeof u.key !== "string" || !ALLOWED_KEYS.has(u.key)) {
-      return NextResponse.json({ error: `کلید تنظیمات نامعتبر است: ${String(u?.key || "")}` }, { status: 400 });
+    const key = typeof u?.key === "string" ? u.key : "";
+    const validator = SETTING_VALIDATORS[key];
+    if (!validator) {
+      return NextResponse.json({ error: `کلید تنظیمات نامعتبر است: ${key}` }, { status: 400 });
     }
-    const val = String(u.value ?? "").trim();
-    if (BOOL_KEYS.has(u.key) && val !== "true" && val !== "false") {
-      return NextResponse.json({ error: `مقدار ${u.key} باید true یا false باشد.` }, { status: 400 });
+    const parsed = validator.safeParse(String(u.value ?? ""));
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message || `مقدار ${key} نامعتبر است.` },
+        { status: 400 }
+      );
     }
-    if (DATE_KEYS.has(u.key) && Number.isNaN(Date.parse(val))) {
-      return NextResponse.json({ error: `فرمت تاریخ ${u.key} نامعتبر است.` }, { status: 400 });
+    sanitized.push({ key, value: parsed.data });
+    map[key] = parsed.data;
+  }
+
+  if (map.yaldaton_start_at && map.yaldaton_end_at) {
+    if (Date.parse(map.yaldaton_start_at) >= Date.parse(map.yaldaton_end_at)) {
+      return NextResponse.json(
+        { error: "زمان شروع یلداتون باید قبل از زمان پایان باشد." },
+        { status: 400 }
+      );
     }
-    if (u.key === "photo_max_per_user") {
-      const n = Number(val);
-      if (!Number.isInteger(n) || n < 1 || n > 10) {
-        return NextResponse.json({ error: "حداکثر تعداد عکس باید عدد صحیح بین ۱ تا ۱۰ باشد." }, { status: 400 });
-      }
-    }
-    sanitized.push({ key: u.key, value: val.slice(0, 2000) });
   }
 
   await prisma.$transaction([

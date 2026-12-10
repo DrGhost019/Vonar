@@ -19,6 +19,24 @@ const DEFAULT_CATEGORIES = [
 ];
 
 const ALLOWED_MANUAL_SCORES = new Set([0, 5, 10, 20]);
+const ALLOWED_CATEGORIES = new Set([
+  "اسم", "فامیل", "شهر", "کشور", "غذا", "میوه", "حیوان", "اشیا",
+  "گل", "رنگ", "شغل", "ورزش", "فیلم", "کتاب",
+]);
+
+const eventRateMap = new Map();
+function checkSocketEventRate(socket, eventName, maxPer10Sec) {
+  const key = `${socket.data.userId || socket.id}:${eventName}`;
+  const now = Date.now();
+  const rec = eventRateMap.get(key);
+  if (!rec || now > rec.resetAt) {
+    eventRateMap.set(key, { count: 1, resetAt: now + 10_000 });
+    return true;
+  }
+  if (rec.count >= maxPer10Sec) return false;
+  rec.count += 1;
+  return true;
+}
 
 function generateRoomCode() {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -83,20 +101,20 @@ io.use(async (socket, next) => {
   try {
     const token = socket.handshake.auth?.token;
     if (!token || typeof token !== "string") {
-      return next(new Error("UNAUTHORIZED"));
+      return next(new Error("لطفاً ابتدا وارد حساب کاربری خود شوید."));
     }
     if (!SOCKET_SECRET) {
-      return next(new Error("SERVER_MISCONFIGURED"));
+      return next(new Error("خطای پیکربندی سرور بازی؛ کلید امنیتی تنظیم نشده است."));
     }
     const { payload } = await jwtVerify(token, SOCKET_SECRET);
     if (payload.type !== "socket" || typeof payload.userId !== "string") {
-      return next(new Error("UNAUTHORIZED"));
+      return next(new Error("لطفاً ابتدا وارد حساب کاربری خود شوید."));
     }
     socket.data.userId = payload.userId;
     socket.data.authDisplayName = String(payload.displayName || "بازیکن وُنار").slice(0, 30);
     return next();
   } catch {
-    return next(new Error("UNAUTHORIZED"));
+    return next(new Error("لطفاً ابتدا وارد حساب کاربری خود شوید."));
   }
 });
 
@@ -377,10 +395,20 @@ io.on("connection", (socket) => {
 
       const totalRounds = Math.min(12, Math.max(1, Number(payload?.totalRounds) || 9));
       const roundDurationSec = Math.min(120, Math.max(60, Number(payload?.roundDurationSec) || 90));
-      const categories =
-        Array.isArray(payload?.categories) && payload.categories.length >= 3
-          ? payload.categories.slice(0, 10).map((c) => String(c).trim())
-          : DEFAULT_CATEGORIES;
+      let categories = DEFAULT_CATEGORIES;
+      if (Array.isArray(payload?.categories) && payload.categories.length >= 3) {
+        const cleaned = Array.from(
+          new Set(
+            payload.categories
+              .map((c) => String(c || "").trim().slice(0, 24))
+              .filter((c) => c.length > 0 && ALLOWED_CATEGORIES.has(c))
+          )
+        ).slice(0, 10);
+        if (cleaned.length < 3) {
+          return cb?.({ error: "حداقل ۳ دسته‌بندی معتبر و غیرتکراری لازم است." });
+        }
+        categories = cleaned;
+      }
 
       let code = generateRoomCode();
       while (rooms.has(code)) code = generateRoomCode();
@@ -444,6 +472,7 @@ io.on("connection", (socket) => {
         players: [
           {
             id: playerId,
+            userId: socket.data.userId,
             dbId: dbPlayer?.id || null,
             displayName,
             isOnline: true,
@@ -467,7 +496,10 @@ io.on("connection", (socket) => {
 
   socket.on("room:join", async (payload, cb) => {
     try {
-      const displayName = String(payload?.displayName || "").trim().slice(0, 30);
+      if (!checkSocketEventRate(socket, "room:join", 10)) {
+        return cb?.({ error: "تعداد تلاش‌های ورود بیش از حد مجاز است." });
+      }
+      const displayName = String(socket.data.authDisplayName || "").trim().slice(0, 30);
       const code = String(payload?.code || "").trim().toUpperCase();
       if (displayName.length < 2) {
         return cb?.({ error: "لطفاً نام نمایشی خود را وارد کنید." });
@@ -479,6 +511,9 @@ io.on("connection", (socket) => {
       }
       if (room.status !== "WAITING") {
         return cb?.({ error: "بازی در این اتاق شروع شده است و امکان ورود جدید وجود ندارد." });
+      }
+      if (room.players.some((p) => p.userId === socket.data.userId && p.isOnline)) {
+        return cb?.({ error: "شما هم‌اکنون در این اتاق حضور دارید." });
       }
       if (room.players.length >= room.maxPlayers) {
         return cb?.({ error: "ظرفیت این اتاق (۱۰ نفر) تکمیل شده است." });
@@ -504,6 +539,7 @@ io.on("connection", (socket) => {
 
       room.players.push({
         id: playerId,
+        userId: socket.data.userId,
         dbId: dbPlayer?.id || null,
         displayName,
         isOnline: true,
@@ -558,6 +594,7 @@ io.on("connection", (socket) => {
 
   // همگام‌سازی زنده پاسخ‌های در حال تایپ (تا وقتی نفر اول پایان را زد، پاسخ‌های بقیه هم حفظ شود)
   socket.on("game:draft-answers", (payload) => {
+    if (!checkSocketEventRate(socket, "draft", 40)) return;
     const room = rooms.get(socket.data.roomCode);
     if (!room || room.status !== "PLAYING") return;
     room.currentAnswers.set(socket.data.playerId, payload?.answers || {});
@@ -565,6 +602,7 @@ io.on("connection", (socket) => {
 
   // اولین نفری که دکمه پایان را می‌زند، دور برای همه بلافاصله تمام می‌شود
   socket.on("game:submit", async (payload, cb) => {
+    if (!checkSocketEventRate(socket, "submit", 5)) return cb?.({ error: "درخواست تکراری است." });
     const room = rooms.get(socket.data.roomCode);
     if (!room || room.status !== "PLAYING") {
       return cb?.({ error: "دور فعالی برای پایان دادن وجود ندارد." });
@@ -662,26 +700,46 @@ io.on("connection", (socket) => {
     });
         if (room.dbId) {
       try {
-        await prisma.gameRoom.update({
-          where: { id: room.dbId },
-          data: {
-            status: "FINISHED",
-            code: `${room.code}_ARC_${Date.now().toString(36)}`,
-          },
+        const result = await prisma.$transaction(async (tx) => {
+          await tx.gameRoom.update({
+            where: { id: room.dbId },
+            data: {
+              status: "FINISHED",
+              code: `${room.code}_ARC_${Date.now().toString(36)}`,
+            },
+          });
+          const freshRoom = await tx.gameRoom.create({
+            data: {
+              code: room.code,
+              hostSocketId: socket.id,
+              hostName: room.players.find((p) => p.id === room.hostPlayerId)?.displayName || "میزبان",
+              status: "WAITING",
+              maxPlayers: room.maxPlayers,
+              totalRounds: room.totalRounds,
+              roundDurationSec: room.roundDurationSec,
+              categories: room.categories,
+            },
+          });
+          const playerMap = new Map();
+          for (const p of room.players) {
+            const createdPlayer = await tx.gamePlayer.create({
+              data: {
+                roomId: freshRoom.id,
+                socketId: p.id,
+                displayName: p.displayName,
+                isHost: p.id === room.hostPlayerId,
+                isOnline: p.isOnline,
+                totalScore: 0,
+              },
+            });
+            playerMap.set(p.id, createdPlayer.id);
+          }
+          return { freshRoomId: freshRoom.id, playerMap };
         });
-        const freshRoom = await prisma.gameRoom.create({
-          data: {
-            code: room.code,
-            hostSocketId: socket.id,
-            hostName: room.players.find((p) => p.id === room.hostPlayerId)?.displayName || "میزبان",
-            status: "WAITING",
-            maxPlayers: room.maxPlayers,
-            totalRounds: room.totalRounds,
-            roundDurationSec: room.roundDurationSec,
-            categories: room.categories,
-          },
+        room.dbId = result.freshRoomId;
+        room.players.forEach((p) => {
+          p.dbId = result.playerMap.get(p.id) || null;
         });
-        room.dbId = freshRoom.id;
       } catch (err) {
         console.error("DB restart archive warning:", err.message);
       }

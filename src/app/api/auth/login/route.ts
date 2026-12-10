@@ -37,6 +37,13 @@ export async function POST(req: Request) {
     const identifier = parsed.data.username.trim();
     const identifierLower = identifier.toLowerCase();
     const userLimit = checkRateLimit(`login:id:${ip}:${identifierLower}`, 8, 15 * 60 * 1000);
+    const acctLimit = checkRateLimit(`login:acct:${identifierLower}`, 15, 15 * 60 * 1000);
+    if (!acctLimit.allowed) {
+      return NextResponse.json(
+        { error: "تعداد تلاش ناموفق برای این حساب بیش از حد مجاز بوده است. لطفاً ۱۵ دقیقه بعد تلاش کنید." },
+        { status: 429, headers: { "Retry-After": String(acctLimit.retryAfterSec) } }
+      );
+    }
     if (!userLimit.allowed) {
       return NextResponse.json(
         { error: "تعداد تلاش ناموفق برای این حساب زیاد بوده است. لطفاً ۱۵ دقیقه بعد تلاش کنید." },

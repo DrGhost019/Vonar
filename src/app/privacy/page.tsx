@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ShieldCheck, Lock, EyeOff, Trash2, ArrowRight } from "lucide-react";
+import { ShieldCheck, Lock, EyeOff, Trash2, Server, ArrowRight } from "lucide-react";
 
 export default function PrivacyPage() {
   return (
@@ -45,34 +45,44 @@ export default function PrivacyPage() {
           <section className="space-y-2">
             <h2 className="text-base font-extrabold text-[var(--lg-title)] flex items-center gap-2">
               <Lock className="h-4 w-4 text-[var(--lg-accent)]" />
-              ۱. چه اطلاعاتی دریافت می‌شود؟
+              ۱. چه اطلاعاتی دریافت و پردازش می‌شود؟
             </h2>
             <p className="text-[var(--lg-muted)]">
-              هنگام ثبت‌نام یا ورود با گوگل، فقط اطلاعات ضروری شامل نام نمایشی، نام کاربری، ایمیل (در صورت ورود با گوگل یا ثبت اختیاری) و تاریخ تولد شمسی دریافت می‌شود. رمز عبور شما به صورت یک‌طرفه با الگوریتم bcrypt هش شده و هرگز به شکل متن ساده ذخیره نمی‌شود.
+              هنگام ثبت‌نام یا ورود با حساب گوگل (Google OAuth 2.0)، اطلاعات ضروری شامل نام نمایشی، نام کاربری، ایمیل (در صورت ورود با گوگل یا ثبت اختیاری) و تاریخ تولد شمسی دریافت می‌شود. رمز عبور شما به صورت یک‌طرفه با الگوریتم bcrypt هش شده و هرگز به شکل متن ساده ذخیره نمی‌شود. همچنین برای حفظ امنیت و جلوگیری از سوءاستفاده، نشانی IP و گزارش فعالیت‌های مدیریتی (Audit Logs) به صورت موقت ثبت می‌شوند.
+            </p>
+          </section>
+
+          <section className="space-y-2">
+            <h2 className="text-base font-extrabold text-[var(--lg-title)] flex items-center gap-2">
+              <Server className="h-4 w-4 text-[var(--lg-accent)]" />
+              ۲. کوکی‌ها و نشست‌های ورود (Cookies & Sessions)
+            </h2>
+            <p className="text-[var(--lg-muted)]">
+              وُنار صرفاً از کوکی‌های امن <span dir="ltr" className="font-mono">HttpOnly</span> برای احراز هویت و حفظ نشست کاربری شما استفاده می‌کند و هیچ کوکی تبلیغاتی یا ردیابی شخص ثالثی روی مرورگر شما قرار نمی‌دهد.
             </p>
           </section>
 
           <section className="space-y-2">
             <h2 className="text-base font-extrabold text-[var(--lg-title)] flex items-center gap-2">
               <EyeOff className="h-4 w-4 text-[var(--lg-accent)]" />
-              ۲. چه اطلاعاتی عمومی نمایش داده می‌شوند؟
+              ۳. چه اطلاعاتی عمومی نمایش داده می‌شوند؟
             </h2>
             <p className="text-[var(--lg-muted)]">
-              ایمیل، تاریخ تولد و اطلاعات حساب شما هرگز در سایت عمومی نمایش داده نمی‌شوند. در گالری عکس یلدایی و جدول برگزیدگان یلداتون، فقط نام نمایشی (و برای یلداتون لینک مخزن عمومی گیت‌هاب که خودتان ثبت کرده‌اید) و آن هم صرفاً پس از تأیید مدیر نمایش داده می‌شود.
+              ایمیل، تاریخ تولد و اطلاعات حساب شما هرگز در سایت عمومی نمایش داده نمی‌شوند و دسترسی به ایمیل در پنل مدیریت فقط برای هماهنگی با برندگان مجاز است. در گالری عکس یلدایی و جدول برگزیدگان یلداتون، فقط نام نمایشی (و برای یلداتون لینک مخزن عمومی گیت‌هاب خودتان) پس از تأیید مدیر منتشر می‌شود.
             </p>
           </section>
 
           <section className="space-y-2">
             <h2 className="text-base font-extrabold text-[var(--lg-title)] flex items-center gap-2">
               <Trash2 className="h-4 w-4 text-[var(--lg-accent)]" />
-              ۳. نگهداری و درخواست حذف اطلاعات
+              ۴. مدت نگهداری و درخواست حذف اطلاعات
             </h2>
             <p className="text-[var(--lg-muted)]">
-              اطلاعات شرکت‌کنندگان صرفاً برای برگزاری رویداد یلدا ۱۴۰۵، داوری، قرعه‌کشی و اطلاع‌رسانی به برندگان استفاده می‌شود. هر زمان بخواهید می‌توانید از طریق ایمیل{" "}
+              اطلاعات و تصاویر ارسالی تا پایان رویداد یلدا ۱۴۰۵ و دوره اعلام نتایج و پشتیبانی جوایز نگهداری می‌شوند و پس از آن داده‌های غیرضروری پاک‌سازی خواهند شد. هر زمان بخواهید می‌توانید از طریق ایمیل{" "}
               <a href="mailto:voinnovation@gmail.com" dir="ltr" className="font-mono underline text-[var(--lg-title)]">
                 voinnovation@gmail.com
               </a>{" "}
-              درخواست حذف عکس یا حساب کاربری خود را ثبت کنید.
+              درخواست حذف عکس، داده‌ها یا حساب کاربری خود را ثبت کنید تا حداکثر ظرف ۷۲ ساعت رسیدگی شود.
             </p>
           </section>
 

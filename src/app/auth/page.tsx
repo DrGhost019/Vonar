@@ -1,5 +1,7 @@
 "use client";
 
+import { validatePasswordStrength } from "@/lib/password";
+
 import { Suspense, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -167,6 +169,12 @@ function AuthPageContent() {
     setLoading(true);
     try {
       const birthDateShamsi = `${birthYear}/${birthMonth}/${birthDay}`;
+      const pwErr = validatePasswordStrength(regPassword);
+      if (pwErr) {
+        setError(pwErr);
+        setLoading(false);
+        return;
+      }
       const res = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
