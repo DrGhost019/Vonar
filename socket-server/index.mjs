@@ -887,18 +887,30 @@ async function handleDisconnect(socket) {
   broadcastRoom(room);
 }
 
-setInterval(() => {
-  const cutoff = Date.now() - 45 * 60 * 1000;
-  for (const [code, room] of rooms.entries()) {
-    if (room.lastActivityAt < cutoff) {
-      clearRoomTimers(room);
-      rooms.delete(code);
-      if (room.dbId) {
-        prisma.gameRoom
-          .update({ where: { id: room.dbId }, data: { status: "CLOSED" } })
-          .catch((err) => console.error("stale room DB close error:", err));
+let isCleaningStaleRooms = false;
+setInterval(async () => {
+  if (isCleaningStaleRooms) return;
+  isCleaningStaleRooms = true;
+  try {
+    const cutoff = Date.now() - 45 * 60 * 1000;
+    for (const [code, room] of rooms.entries()) {
+      if (room.lastActivityAt < cutoff) {
+        clearRoomTimers(room);
+        rooms.delete(code);
+        if (room.dbId) {
+          try {
+            await prisma.gameRoom.update({
+              where: { id: room.dbId },
+              data: { status: "CLOSED" },
+            });
+          } catch (err) {
+            console.error("stale room DB close error:", err);
+          }
+        }
       }
     }
+  } finally {
+    isCleaningStaleRooms = false;
   }
 }, 10 * 60 * 1000);
 
