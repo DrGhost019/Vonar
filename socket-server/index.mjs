@@ -1,5 +1,6 @@
 import http from "http";
 import { Server } from "socket.io";
+import { jwtVerify } from "jose";
 import { PrismaClient } from "@prisma/client";
 import "dotenv/config";
 
@@ -56,6 +57,49 @@ const io = new Server(server, {
     credentials: true,
   },
 });
+
+const rawJwtSecret = process.env.JWT_SECRET?.trim();
+if (process.env.NODE_ENV === "production" && (!rawJwtSecret || rawJwtSecret.length < 32)) {
+  throw new Error("JWT_SECRET must be set (>= 32 chars) for Socket.IO in production.");
+}
+const SOCKET_SECRET = rawJwtSecret && rawJwtSecret.length >= 32
+  ? new TextEncoder().encode(rawJwtSecret)
+  : null;
+
+const createRoomRateMap = new Map();
+function canCreateRoom(userId) {
+  const now = Date.now();
+  const rec = createRoomRateMap.get(userId);
+  if (!rec || now > rec.resetAt) {
+    createRoomRateMap.set(userId, { count: 1, resetAt: now + 10 * 60 * 1000 });
+    return true;
+  }
+  if (rec.count >= 6) return false;
+  rec.count += 1;
+  return true;
+}
+
+io.use(async (socket, next) => {
+  try {
+    const token = socket.handshake.auth?.token;
+    if (!token || typeof token !== "string") {
+      return next(new Error("UNAUTHORIZED"));
+    }
+    if (!SOCKET_SECRET) {
+      return next(new Error("SERVER_MISCONFIGURED"));
+    }
+    const { payload } = await jwtVerify(token, SOCKET_SECRET);
+    if (payload.type !== "socket" || typeof payload.userId !== "string") {
+      return next(new Error("UNAUTHORIZED"));
+    }
+    socket.data.userId = payload.userId;
+    socket.data.authDisplayName = String(payload.displayName || "بازیکن وُنار").slice(0, 30);
+    return next();
+  } catch {
+    return next(new Error("UNAUTHORIZED"));
+  }
+});
+
 
 function serializeRoom(room) {
   return {
@@ -320,7 +364,13 @@ async function commitRoundScores(room) {
 io.on("connection", (socket) => {
   socket.on("room:create", async (payload, cb) => {
     try {
-      const displayName = String(payload?.displayName || "").trim().slice(0, 30);
+      if (rooms.size >= 200) {
+        return cb?.({ error: "ظرفیت اتاق‌های فعال سرور در حال حاضر پر است." });
+      }
+      if (!canCreateRoom(socket.data.userId)) {
+        return cb?.({ error: "تعداد اتاق‌های ساخته‌شده شما در ۱۰ دقیقه اخیر بیش از حد مجاز است." });
+      }
+      const displayName = String(socket.data.authDisplayName || payload?.displayName || "").trim().slice(0, 30);
       if (displayName.length < 2) {
         return cb?.({ error: "لطفاً نام نمایشی معتبر (حداقل ۲ حرف) وارد کنید." });
       }
@@ -535,7 +585,13 @@ io.on("connection", (socket) => {
     if (!room || room.status !== "SCORING" || !room.lastRoundResult) {
       return cb?.({ error: "در حال حاضر در مرحله امتیازدهی نیستیم." });
     }
+    if (room.hostPlayerId !== socket.data.playerId) {
+      return cb?.({ error: "فقط میزبان اتاق مجاز به ثبت یا تغییر امتیازهاست." });
+    }
     const { targetPlayerId, category, score } = payload || {};
+    if (!room.categories.includes(category)) {
+      return cb?.({ error: "دسته‌بندی نامعتبر است." });
+    }
     const numScore = Number(score);
     if (!ALLOWED_MANUAL_SCORES.has(numScore)) {
       return cb?.({ error: "امتیاز مجاز فقط ۰، ۵، ۱۰ یا ۲۰ است." });
@@ -604,6 +660,32 @@ io.on("connection", (socket) => {
     room.players.forEach((p) => {
       p.totalScore = 0;
     });
+        if (room.dbId) {
+      try {
+        await prisma.gameRoom.update({
+          where: { id: room.dbId },
+          data: {
+            status: "FINISHED",
+            code: `${room.code}_ARC_${Date.now().toString(36)}`,
+          },
+        });
+        const freshRoom = await prisma.gameRoom.create({
+          data: {
+            code: room.code,
+            hostSocketId: socket.id,
+            hostName: room.players.find((p) => p.id === room.hostPlayerId)?.displayName || "میزبان",
+            status: "WAITING",
+            maxPlayers: room.maxPlayers,
+            totalRounds: room.totalRounds,
+            roundDurationSec: room.roundDurationSec,
+            categories: room.categories,
+          },
+        });
+        room.dbId = freshRoom.id;
+      } catch (err) {
+        console.error("DB restart archive warning:", err.message);
+      }
+    }
     room.lastActivityAt = Date.now();
     broadcastRoom(room);
     cb?.({ ok: true });

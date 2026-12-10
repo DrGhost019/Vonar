@@ -57,7 +57,8 @@ export async function GET(req: Request) {
     }
 
     const googleId = String(profile.sub);
-    const email = profile.email ? String(profile.email).toLowerCase() : null;
+    const emailVerified = profile.email_verified === true;
+    const email = profile.email && emailVerified ? String(profile.email).toLowerCase() : null;
     const displayName = String(profile.name || email?.split("@")[0] || "کاربر وُنار");
     const avatarUrl = profile.picture ? String(profile.picture) : null;
 

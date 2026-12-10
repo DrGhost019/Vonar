@@ -525,10 +525,10 @@ function AuthPageContent() {
                       type={showRegPass ? "text" : "password"}
                       dir="ltr"
                       required
-                      minLength={6}
+                      minLength={8}
                       value={regPassword}
                       onChange={(e) => setRegPassword(e.target.value)}
-                      placeholder="حداقل ۶ کاراکتر"
+                      placeholder="حداقل ۸ کاراکتر"
                       className="au-input w-full rounded-xl py-3 pr-10 pl-9 text-sm text-left"
                     />
                     <button
@@ -558,7 +558,7 @@ function AuthPageContent() {
                       type={showRegPass ? "text" : "password"}
                       dir="ltr"
                       required
-                      minLength={6}
+                      minLength={8}
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       placeholder="تکرار رمز"

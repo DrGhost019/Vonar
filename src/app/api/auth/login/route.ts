@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import {
   createAdminSession,
   createUserSession,
@@ -16,6 +17,14 @@ const loginSchema = z.object({
 
 export async function POST(req: Request) {
   try {
+    const ip = getClientIp(req);
+    const ipLimit = checkRateLimit(`login:ip:${ip}`, 15, 15 * 60 * 1000);
+    if (!ipLimit.allowed) {
+      return NextResponse.json(
+        { error: "تلاش‌های ورود بیش از حد مجاز بوده است. لطفاً کمی بعد دوباره امتحان کنید." },
+        { status: 429, headers: { "Retry-After": String(ipLimit.retryAfterSec) } }
+      );
+    }
     const body = await req.json();
     const parsed = loginSchema.safeParse(body);
     if (!parsed.success) {
@@ -27,6 +36,13 @@ export async function POST(req: Request) {
 
     const identifier = parsed.data.username.trim();
     const identifierLower = identifier.toLowerCase();
+    const userLimit = checkRateLimit(`login:id:${ip}:${identifierLower}`, 8, 15 * 60 * 1000);
+    if (!userLimit.allowed) {
+      return NextResponse.json(
+        { error: "تعداد تلاش ناموفق برای این حساب زیاد بوده است. لطفاً ۱۵ دقیقه بعد تلاش کنید." },
+        { status: 429, headers: { "Retry-After": String(userLimit.retryAfterSec) } }
+      );
+    }
     const { password } = parsed.data;
 
     // ۱. بررسی ورود مدیر ارشد از همان صفحه ورود

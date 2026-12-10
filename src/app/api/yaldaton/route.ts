@@ -4,6 +4,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getUserSession } from "@/lib/auth";
 import { getTopicByNumber } from "@/lib/yaldaton-data";
+import { getContestSettingsMap } from "@/lib/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -31,6 +32,10 @@ const submitRepoSchema = z.object({
 export async function GET() {
   try {
     const session = await getUserSession();
+    const settings = await getContestSettingsMap();
+    const openAt = settings.yaldaton_start_at || "2026-12-16T00:00:00+03:30";
+    const closeAt = settings.yaldaton_end_at || "2026-12-23T23:59:59+03:30";
+    const isContestActive = settings.yaldaton_contest_active !== "false";
 
     const [totalRegistered, totalSubmitted, showcaseRaw, myEntry] =
       await Promise.all([
@@ -79,6 +84,7 @@ export async function GET() {
       ]);
 
     return NextResponse.json({
+      schedule: { active: isContestActive, startAt: openAt, endAt: closeAt, serverNow: new Date().toISOString() },
       stats: { totalRegistered, totalSubmitted },
       myEntry,
       showcase: showcaseRaw.map((item) => ({

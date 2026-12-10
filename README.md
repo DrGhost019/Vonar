@@ -83,8 +83,9 @@ npx tsx prisma/import-cards.ts
 # ترمینال اول: سایت اصلی
 npm run dev
 
-# ترمینال دوم: سرور Socket.IO بازی اسم و فامیل
-node socket-server/index.mjs
+# دستور npm run dev به صورت خودکار هر دو سرویس سایت و Socket.IO را هم‌زمان بالا می‌آورد.
+# در سرور Production می‌توانید سرور بازی را جداگانه هم اجرا کنید:
+# node socket-server/index.mjs
 ```
 
 سایت روی `http://localhost:3000` آماده‌ست! 🎉

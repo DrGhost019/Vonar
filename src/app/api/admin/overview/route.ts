@@ -10,9 +10,23 @@ export async function GET(req: Request) {
 
   const { searchParams } = new URL(req.url);
   const q = (searchParams.get("q") || "").trim();
+  const page = Math.max(1, Number(searchParams.get("page") || 1) || 1);
+  const limit = Math.min(200, Math.max(10, Number(searchParams.get("limit") || 100) || 100));
+  const skip = (page - 1) * limit;
+
+  const userWhere = q
+    ? {
+        OR: [
+          { displayName: { contains: q, mode: "insensitive" as const } },
+          { username: { contains: q, mode: "insensitive" as const } },
+          { email: { contains: q, mode: "insensitive" as const } },
+        ],
+      }
+    : undefined;
 
   const [
     totalUsers,
+    usersTotal,
     totalPhotos,
     pendingPhotos,
     approvedPhotos,
@@ -20,13 +34,13 @@ export async function GET(req: Request) {
     yaldatonParticipants,
     yaldatonSubmitted,
     activeRooms,
-    allRooms,
     users,
     logs,
     photoWinner,
     yaldatonWinner,
   ] = await Promise.all([
     prisma.user.count(),
+    prisma.user.count({ where: userWhere }),
     prisma.photoSubmission.count(),
     prisma.photoSubmission.count({ where: { status: "PENDING" } }),
     prisma.photoSubmission.count({ where: { status: "APPROVED" } }),
@@ -34,25 +48,26 @@ export async function GET(req: Request) {
     prisma.hackathonEntry.count(),
     prisma.hackathonEntry.count({ where: { repoUrl: { not: null } } }),
     prisma.gameRoom.count({ where: { status: { in: ["WAITING", "PLAYING"] } } }),
-    prisma.gameRoom.findMany({
-      orderBy: { updatedAt: "desc" },
-      take: 30,
-      include: { _count: { select: { players: true, rounds: true } } },
-    }),
     prisma.user.findMany({
-      where: q
-        ? {
-            OR: [
-              { displayName: { contains: q, mode: "insensitive" } },
-              { username: { contains: q, mode: "insensitive" } },
-              { email: { contains: q, mode: "insensitive" } },
-            ],
-          }
-        : undefined,
+      where: userWhere,
       orderBy: { createdAt: "desc" },
-      take: 500,
-      include: {
-        hackathonEntry: true,
+      skip,
+      take: limit,
+      select: {
+        id: true,
+        displayName: true,
+        username: true,
+        email: true,
+        createdAt: true,
+        hackathonEntry: {
+          select: {
+            id: true,
+            topicNumber: true,
+            status: true,
+            finalScore: true,
+            submittedAt: true,
+          },
+        },
         _count: { select: { photoSubmissions: true } },
       },
     }),
@@ -64,7 +79,7 @@ export async function GET(req: Request) {
     prisma.photoContestEntry.findFirst({
       where: { isWinner: true },
       include: {
-        user: { select: { displayName: true, email: true } },
+        user: { select: { displayName: true, username: true, email: true } },
         submission: { select: { title: true, imageUrl: true } },
       },
     }),
@@ -87,7 +102,7 @@ export async function GET(req: Request) {
       yaldatonSubmitted,
       activeRooms,
     },
-    rooms: allRooms,
+    usersPagination: { page, limit, total: usersTotal, totalPages: Math.max(1, Math.ceil(usersTotal / limit)) },
     users,
     logs,
     winners: { photoWinner, riddleWinner: yaldatonWinner, yaldatonWinner },

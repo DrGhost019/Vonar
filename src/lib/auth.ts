@@ -1,10 +1,24 @@
+import crypto from "crypto";
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 import { prisma } from "./prisma";
 
-const SECRET = new TextEncoder().encode(
-  process.env.JWT_SECRET || "vonar-dev-fallback-secret-change-in-prod-2026"
-);
+function getJwtSecretBytes(): Uint8Array {
+  const raw = process.env.JWT_SECRET?.trim();
+  if (!raw || raw.length < 32) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("JWT_SECRET باید در محیط Production تنظیم شده و حداقل ۳۲ کاراکتر باشد.");
+    }
+    if (!(globalThis as Record<string, unknown>).__vonarDevSecret) {
+      console.warn("⚠️ JWT_SECRET تنظیم نشده است؛ از کلید موقت تصادفی برای محیط توسعه استفاده می‌شود.");
+      (globalThis as Record<string, unknown>).__vonarDevSecret = crypto.randomBytes(32);
+    }
+    return new Uint8Array((globalThis as Record<string, unknown>).__vonarDevSecret as Buffer);
+  }
+  return new TextEncoder().encode(raw);
+}
+
+const SECRET = getJwtSecretBytes();
 
 export const USER_COOKIE = "vonar_user_session";
 export const ADMIN_COOKIE = "vonar_admin_session";
@@ -50,6 +64,14 @@ export async function getUserSession(): Promise<UserSessionPayload | null> {
   } catch {
     return null;
   }
+}
+
+export async function createSocketToken(payload: UserSessionPayload): Promise<string> {
+  return new SignJWT({ userId: payload.userId, displayName: payload.displayName, type: "socket" })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt()
+    .setExpirationTime("10m")
+    .sign(SECRET);
 }
 
 export async function createAdminSession(payload: AdminSessionPayload) {

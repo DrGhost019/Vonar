@@ -25,6 +25,7 @@ export async function GET() {
 export async function POST(req: Request) {
   const admin = await getAdminSession();
   if (!admin) return NextResponse.json({ error: "دسترسی غیرمجاز" }, { status: 401 });
+  if (admin.role !== "SUPER_ADMIN") return NextResponse.json({ error: "تغییر محتوا فقط برای مدیر ارشد مجاز است." }, { status: 403 });
 
   const body = await req.json();
 
@@ -124,6 +125,7 @@ export async function POST(req: Request) {
 export async function DELETE(req: Request) {
   const admin = await getAdminSession();
   if (!admin) return NextResponse.json({ error: "دسترسی غیرمجاز" }, { status: 401 });
+  if (admin.role !== "SUPER_ADMIN") return NextResponse.json({ error: "تغییر محتوا فقط برای مدیر ارشد مجاز است." }, { status: 403 });
 
   const url = new URL(req.url);
   const kind = url.searchParams.get("kind");

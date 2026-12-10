@@ -137,36 +137,52 @@ export default function GamePage() {
   }, []);
 
   useEffect(() => {
-    const socketUrl =
-      process.env.NEXT_PUBLIC_SOCKET_URL || "http://localhost:3001";
-    const s = io(socketUrl, { transports: ["websocket", "polling"] });
-    socketRef.current = s;
+    if (!user) return;
+    let cancelled = false;
+    let s: Socket | null = null;
 
-    s.on("connect", () => setConnected(true));
-    s.on("disconnect", () => setConnected(false));
-    s.on("room:state", (state: RoomState) => {
-      setRoom((prev) => {
-        if (
-          !prev ||
-          prev.currentRound !== state.currentRound ||
-          prev.status !== state.status
-        ) {
-          if (state.status === "PLAYING" && prev?.status !== "PLAYING") {
-            setAnswers({});
-          }
-        }
-        return state;
-      });
-    });
-    s.on("room:notice", (data: { message: string }) => {
-      setNotice(data.message);
-      setTimeout(() => setNotice(null), 5000);
-    });
+    (async () => {
+      try {
+        const res = await fetch("/api/game/token", { cache: "no-store" });
+        if (!res.ok || cancelled) return;
+        const { token } = await res.json();
+        if (!token || cancelled) return;
+
+        const socketUrl =
+          process.env.NEXT_PUBLIC_SOCKET_URL || "http://localhost:3001";
+        s = io(socketUrl, {
+          auth: { token },
+          transports: ["websocket", "polling"],
+        });
+        socketRef.current = s;
+
+        s.on("connect", () => setConnected(true));
+        s.on("disconnect", () => setConnected(false));
+        s.on("connect_error", () => setConnected(false));
+        s.on("room:state", (state: RoomState) => {
+          setRoom((prev) => {
+            if (!prev || prev.currentRound !== state.currentRound || prev.status !== state.status) {
+              if (state.status === "PLAYING" && prev?.status !== "PLAYING") {
+                setAnswers({});
+              }
+            }
+            return state;
+          });
+        });
+        s.on("room:notice", (data: { message: string }) => {
+          setNotice(data.message);
+          setTimeout(() => setNotice(null), 5000);
+        });
+      } catch {
+        setConnected(false);
+      }
+    })();
 
     return () => {
-      s.disconnect();
+      cancelled = true;
+      s?.disconnect();
     };
-  }, []);
+  }, [user]);
 
   // تایمر ۱۰ ثانیه‌ای انتخاب حرف
   useEffect(() => {

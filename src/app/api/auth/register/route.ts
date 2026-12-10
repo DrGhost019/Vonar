@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { createUserSession } from "@/lib/auth";
 
 const registerSchema = z
@@ -13,7 +14,7 @@ const registerSchema = z
       .min(3, "نام کاربری حداقل ۳ کاراکتر باشد")
       .max(30, "نام کاربری حداکثر ۳۰ کاراکتر باشد")
       .regex(/^[a-zA-Z0-9._-]+$/, "نام کاربری فقط می‌تواند شامل حروف انگلیسی، عدد، نقطه و خط تیره باشد"),
-    password: z.string().min(6, "رمز عبور حداقل باید ۶ کاراکتر باشد").max(72),
+    password: z.string().min(8, "رمز عبور حداقل باید ۸ کاراکتر باشد").max(72),
     confirmPassword: z.string(),
     birthDateShamsi: z
       .string()
@@ -33,6 +34,14 @@ const registerSchema = z
 
 export async function POST(req: Request) {
   try {
+    const ip = getClientIp(req);
+    const regLimit = checkRateLimit(`register:ip:${ip}`, 5, 15 * 60 * 1000);
+    if (!regLimit.allowed) {
+      return NextResponse.json(
+        { error: "تعداد درخواست ثبت‌نام بیش از حد مجاز است. لطفاً کمی بعد تلاش کنید." },
+        { status: 429, headers: { "Retry-After": String(regLimit.retryAfterSec) } }
+      );
+    }
     const body = await req.json();
     const parsed = registerSchema.safeParse(body);
     if (!parsed.success) {
@@ -41,6 +50,13 @@ export async function POST(req: Request) {
     }
 
     const { fullName, password, birthDateShamsi } = parsed.data;
+    const WEAK_PASSWORDS = new Set(["12345678", "123456789", "1234567890", "password", "qwerty123", "11111111", "00000000", "vonar123"]);
+    if (WEAK_PASSWORDS.has(password.toLowerCase())) {
+      return NextResponse.json(
+        { error: "لطفاً یک رمز عبور قوی‌تر انتخاب کنید." },
+        { status: 400 }
+      );
+    }
     const username = parsed.data.username.toLowerCase();
     const email = parsed.data.email ? parsed.data.email.toLowerCase() : null;
 
@@ -71,7 +87,7 @@ export async function POST(req: Request) {
       }
     }
 
-    const passwordHash = await bcrypt.hash(password, 10);
+    const passwordHash = await bcrypt.hash(password, 12);
 
     const user = await prisma.user.create({
       data: {

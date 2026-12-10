@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { PhotoStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getUserSession } from "@/lib/auth";
-import { saveUploadedPhoto } from "@/lib/storage";
+import { saveUploadedPhoto, deleteUploadedPhoto } from "@/lib/storage";
 import { getContestSettingsMap } from "@/lib/settings";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
@@ -103,7 +103,7 @@ export async function POST(req: Request) {
     const session = await getUserSession();
     if (!session) {
       return NextResponse.json(
-        { error: "برای شرکت در مسابقه عکس ابتدا شماره موبایل خود را تأیید کنید." },
+        { error: "برای شرکت در مسابقه عکس ابتدا وارد حساب کاربری خود شوید." },
         { status: 401 }
       );
     }
@@ -127,7 +127,7 @@ export async function POST(req: Request) {
     if (existingCount >= maxPerUser) {
       return NextResponse.json(
         {
-          error: `هر شماره تلفن حداکثر مجاز به ارسال ${maxPerUser} عکس است. عکس شما قبلاً ثبت شده است.`,
+          error: `هر حساب کاربری حداکثر مجاز به ارسال ${maxPerUser} عکس است. عکس شما قبلاً ثبت شده است.`,
         },
         { status: 409 }
       );
@@ -152,7 +152,18 @@ export async function POST(req: Request) {
 
     const saved = await saveUploadedPhoto(file);
 
-    const submission = await prisma.$transaction(async (tx) => {
+    let submission;
+    try {
+      submission = await prisma.$transaction(async (tx) => {
+        const latestCount = await tx.photoSubmission.count({
+          where: {
+            userId: session.userId,
+            status: { in: [PhotoStatus.PENDING, PhotoStatus.APPROVED] },
+          },
+        });
+        if (latestCount >= maxPerUser) {
+          throw new Error("PHOTO_LIMIT_EXCEEDED");
+        }
       const sub = await tx.photoSubmission.create({
         data: {
           userId: session.userId,
@@ -177,7 +188,17 @@ export async function POST(req: Request) {
       });
 
       return sub;
-    });
+      }, { isolationLevel: "Serializable" });
+    } catch (txErr) {
+      await deleteUploadedPhoto(saved.imageUrl);
+      if (txErr instanceof Error && txErr.message === "PHOTO_LIMIT_EXCEEDED") {
+        return NextResponse.json(
+          { error: `هر حساب کاربری حداکثر مجاز به ارسال ${maxPerUser} عکس است.` },
+          { status: 409 }
+        );
+      }
+      throw txErr;
+    }
 
     return NextResponse.json({
       ok: true,

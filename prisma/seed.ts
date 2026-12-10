@@ -4,38 +4,13 @@ import {
   PoemCategory,
   FactCategory,
 } from "@prisma/client";
-import bcrypt from "bcryptjs";
 
 const prisma = new PrismaClient();
 
 async function main() {
   console.log("Seeding VONAR database...");
 
-  // 1. Default Admins
-  const superAdminHash = await bcrypt.hash("VonarAdmin@2026", 12);
-  const adminHash = await bcrypt.hash("VonarMod@2026", 12);
-
-  await prisma.admin.upsert({
-    where: { username: "superadmin" },
-    update: {},
-    create: {
-      username: "superadmin",
-      fullName: "مدیر ارشد وُنار",
-      passwordHash: superAdminHash,
-      role: AdminRole.SUPER_ADMIN,
-    },
-  });
-
-  await prisma.admin.upsert({
-    where: { username: "moderator" },
-    update: {},
-    create: {
-      username: "moderator",
-      fullName: "مدیر مسابقات و محتوا",
-      passwordHash: adminHash,
-      role: AdminRole.ADMIN,
-    },
-  });
+  
 
   // 2. Default Contest Settings
   const defaultSettings = [
